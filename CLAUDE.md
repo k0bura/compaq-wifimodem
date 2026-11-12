@@ -8,6 +8,8 @@ ESP32-based WiFi modem for the Compaq Portable 486c Enhanced Options Slot (50-pi
 - `reference/128984-001_Portable_486C_Reference_Guide_199111.pdf` — Full Compaq Portable 486c manual
 - `reference/8977986.pdf` — Compaq LTE Lite service/expansion options guide
 - `reference/photos/` — Photos of the slot header (J22) and the original Compaq modem, indexed in the slot reference file
+- `reference/datasheets/` — Datasheets for the 16550, glue logic and oscillator, and the ESP32 dev board pinout
+- `hardware/breadboard/breadboard-wiring.html` — Pin-by-pin breadboard wiring diagram for Phases 0b and 1
 - `PLAN.md` — Phased implementation plan (Phase 0-4)
 
 ## Project Status

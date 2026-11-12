@@ -103,10 +103,11 @@ and 34, which are unconnected on the chip:
 | 31-40 | 35-44 |
 
 With that wiring the adapter's DIP pins follow the standard DIP-40 16550
-pinout. **Not yet verified on the adapter:** check all 40 pins for
-continuity against this table with the socket empty, and check the table
-itself against the datasheet's N and FN pin diagrams, before fitting a
-chip. Power and ground are DIP 40 and DIP 20.
+pinout. The table agrees with the N and FN pin columns of the TI
+datasheet (`reference/datasheets/tl16c550c.pdf`) for all 40 pins.
+**Not yet verified on the adapter:** check all 40 pins for continuity
+against this table with the socket empty before fitting a chip. Power
+and ground are DIP 40 and DIP 20.
 
 | 16550 pin | Connects to | Notes |
 |-----------|-------------|-------|
@@ -118,12 +119,24 @@ chip. Power and ground are DIP 40 and DIP 20.
 | WR- | Slot 11 (IOW-) | |
 | RD, WR, ADS- | GND | Unused alternate-polarity strobes |
 | MR | Slot 17 (SLOT RST) | MR is active high; invert if Phase 0a shows RST is active low |
-| XIN | Slot 21 (COMMCLK) | XOUT open. Fallback: 1.8432 MHz oscillator on the card |
+| XIN | Slot 21 (COMMCLK) | XOUT open. Fallback: 1.8432 MHz oscillator on the card. XIN needs a high level of at least 0.7 VCC (3.5 V); see "Clock level" below |
 | BAUDOUT- | RCLK | Also to the ESP32 for baud tracking (level shifted) |
 | INTRPT | Slot 13 via 74HCT125 | Buffer enabled by OUT2-, the PC convention |
 | OUT2- | 74HCT125 enable | |
 | SOUT, RTS-, DTR- | ESP32 inputs | 5V outputs, must be level shifted down |
 | SIN, CTS-, DSR-, DCD-, RI- | ESP32 outputs | 3.3V drive meets the 16550's TTL input thresholds directly |
+
+### Clock level on XIN
+
+At 5 V the TL16C550C's XIN input needs at least 0.7 VCC (3.5 V) for a
+high and at most 0.3 VCC (1.5 V) for a low. Every other input accepts
+TTL levels (2 V / 0.8 V). The level of COMMCLK on slot pin 21 has not
+been measured, and the fallback oscillator (ECS-100AX-018, a TTL part)
+only guarantees 2.4 V.
+
+If the clock source does not reach 3.5 V, pass it through a spare
+74HCT125 section, which takes TTL levels in and drives rail to rail:
+clock to pin 5 (2A), pin 4 (2OE-) to ground, pin 6 (2Y) to XIN.
 
 ### Glue logic
 
@@ -158,25 +171,45 @@ A 74LVC125 or 74LVC244 would do the same job.
 | 6-9 (A5-A8) | Ground (unused) |
 | 14-11 (B5-B8) | Unconnected |
 
-Check the pin numbers against the datasheet before powering up.
+These pin numbers match the TI datasheet
+(`reference/datasheets/sn74lvc245a.pdf`).
 
-| Signal | ESP32 | Direction | Level shift |
-|--------|-------|-----------|-------------|
-| SOUT | UART RX | In | 74LVC |
-| SIN | UART TX | Out | None |
-| RTS- | UART CTS | In | 74LVC |
-| CTS- | UART RTS | Out | None |
-| DTR- | GPIO | In | 74LVC |
-| DCD- | GPIO | Out | None |
-| RI- | GPIO | Out | None |
-| BAUDOUT- | GPIO (pulse counter) | In | 74LVC |
+GPIO assignment, chosen for the prototyping board (a Hosyond 30-pin
+ESP-WROOM-32 board with CP2102, DOIT DevKit V1 layout; pinout image in
+`reference/datasheets/esp32-devkit-30pin-pinout.png`). The firmware is
+not written yet, so these can still change. They avoid the strapping
+pins (0, 2, 5, 12, 15); 34 and 35 are input-only.
 
-| OLED SDA | GPIO (I2C) | In/out | None (3.3V bus) |
-| OLED SCL | GPIO (I2C) | Out | None (3.3V bus) |
+| Signal | 16550 DIP pin | ESP32 GPIO (board label) | ESP32 function | Direction | Level shift |
+|--------|---------------|--------------------------|----------------|-----------|-------------|
+| SOUT | 11 | 16 (RX2) | UART2 RX | In | 74LVC |
+| SIN | 10 | 17 (TX2) | UART2 TX | Out | None |
+| RTS- | 32 | 19 (D19) | UART2 CTS | In | 74LVC |
+| CTS- | 36 | 18 (D18) | UART2 RTS | Out | None |
+| DTR- | 33 | 34 (D34) | GPIO | In | 74LVC |
+| DCD- | 38 | 25 (D25) | GPIO | Out | None |
+| RI- | 39 | 26 (D26) | GPIO | Out | None |
+| BAUDOUT- | 15 | 35 (D35) | Pulse counter | In | 74LVC |
+| OLED SDA | — | 21 (D21) | I2C | In/out | None (3.3V bus) |
+| OLED SCL | — | 22 (D22) | I2C | Out | None (3.3V bus) |
 
-DSR- is tied low (modem always ready). Total: 10 GPIOs, 8 for the UART
-side and 2 for the status display. Use a UART other than UART0 so the
-USB console stays free for debugging.
+DSR- (DIP pin 37) is tied low (modem always ready). Note that DSR- is
+pin 37 and DCD- pin 38 on the DIP-40 pinout. Total: 10 GPIOs, 8 for the
+UART side and 2 for the status display. UART2 keeps UART0 and the USB
+console free for debugging.
+
+The prototyping board's module has a PCB antenna only. The final card
+uses a solder-on module with a U.FL connector (ESP32-WROOM-32U), which
+has the same GPIOs.
+
+### Breadboard wiring
+
+`hardware/breadboard/breadboard-wiring.html` is the pin-by-pin wiring
+diagram for Phases 0b and 1: pin maps for the breakout header, the
+16550, the 74HCT125, the 74LVC245A and the ESP32, and a wire list to
+tick off. Open it in a browser. The 16550, 74HCT125 and 74LVC245A pin
+numbers in it were checked against the datasheets in
+`reference/datasheets/` on 2026-11-12.
 
 The serial side is TTL-level and non-inverted (idle high, modem-control
 lines active low), which matches the ESP32 UART directly. No RS-232
@@ -329,7 +362,9 @@ Questions to answer:
 
 - Does SLOT CS- pulse low only for 2F8-2FF? (pre-decoded) Or never? (card must decode)
 - Does pin 18 toggle as A0 between `I 2F8` and `I 2F9`?
-- Is there a 1.8432 MHz clock on pin 21?
+- Is there a 1.8432 MHz clock on pin 21? What is its high level? XIN
+  needs 3.5 V (see "Clock level on XIN"); a scope or the analyzer's
+  threshold setting answers this, a multimeter on a running clock does not.
 - Is RST active high?
 
 ### Tracing the original modem (no PC needed)
@@ -377,7 +412,8 @@ the modem; the analyzer capture of SLOT CS- remains the confirmation.
 **Goal:** The 486c sees a working COM2. No firmware involved.
 
 Wire the 16550 and the IRQ gate; leave pin 49 (IOEN-) unconnected. Leave the serial side
-unconnected except SOUT looped to SIN, and CTS-/DSR-/DCD- tied low.
+unconnected except SOUT looped to SIN, CTS-/DSR-/DCD- tied low, and RI-
+tied to +5V (inactive) so no input floats.
 
 Tests:
 
@@ -502,9 +538,10 @@ handles ISA cycles with wait states (as PicoGUS and PicoMEM do).
 - [x] PLCC extraction tool — on hand
 - [x] 74HCT125 (IRQ gate; IOEN- buffer only as a fallback): SN74HCT125NE4 x2 — ordered from Mouser 2026-11-11
 - [x] 5V -> 3.3V buffer for the ESP32 inputs: SN74LVC245AN — on hand
-- [x] ESP32 dev board — on hand. The external antenna needs a U.FL
-      connector (WROOM-32U type); confirm this board has one before the
-      antenna step
+- [x] ESP32 dev board — on hand: Hosyond 30-pin ESP-WROOM-32 board with
+      CP2102. PCB antenna only, so it serves for prototyping
+- [ ] ESP32-WROOM-32U module (U.FL connector) for the final card and the
+      external antenna
 - [ ] U.FL to RP-SMA bulkhead pigtail and a 2.4 GHz RP-SMA antenna (buy as a matching pair) — deferred
 - [ ] SSD1306 I2C OLED module, 128x64
 - [ ] RJ12 (6P6C) jack, RJ12 cable, a second jack or breakout for the display end

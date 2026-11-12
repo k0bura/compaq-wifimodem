@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compaq WiFi Modem Breadboard Wiring</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap">
+<style>
+/* Layout: a bench sheet. Phase switch on top, signal-flow figure, pin maps drawn as DIP packages, then a tick-off wire list. */
+:root{
+  --bg:#edf0f3; --surface:#f8fafb; --ink:#17212b; --muted:#5a6774; --line:#c7d0d8;
+  --chip:#27313b; --chip-ink:#e6ecf0; --leg:#d5dce2;
+  --bus:#0b5fa5; --pwr:#b3261e; --gnd:#48535e; --v33:#a85400; --ic:#0c6f68; --esp:#6a3cae;
+  --font-display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11171d; --surface:#192129; --ink:#e2e8ed; --muted:#94a2ae; --line:#323d48;
+    --chip:#080b0e; --chip-ink:#cdd6dd; --leg:#3a4651;
+    --bus:#6fb6f2; --pwr:#ff8f85; --gnd:#aab5bf; --v33:#f0a95a; --ic:#5fd0c4; --esp:#c2a3f6;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11171d; --surface:#192129; --ink:#e2e8ed; --muted:#94a2ae; --line:#323d48;
+  --chip:#080b0e; --chip-ink:#cdd6dd; --leg:#3a4651;
+  --bus:#6fb6f2; --pwr:#ff8f85; --gnd:#aab5bf; --v33:#f0a95a; --ic:#5fd0c4; --esp:#c2a3f6;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.5}
+.page{max-width:1180px;margin:0 auto;padding-block:28px 56px;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));
+  display:flex;flex-direction:column;gap:36px}
+h1,h2,h3{font-family:var(--font-display);font-weight:600;text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:30px}
+h2{font-size:21px}
+h3{font-size:15px;letter-spacing:.02em}
+p{margin:0;max-width:68ch}
+.muted{color:var(--muted)}
+code,.mono{font-family:var(--font-mono);font-size:.92em}
+header{display:flex;flex-direction:column;gap:14px}
+.eyebrow{font-family:var(--font-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+section{display:flex;flex-direction:column;gap:16px}
+
+/* phase switch */
+.phase{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--ink);border-radius:6px;overflow:hidden}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{padding:8px 16px;font-weight:500;cursor:pointer;font-size:14px}
+.seg input:checked + label{background:var(--ink);color:var(--bg)}
+.seg input:focus-visible + label{outline:2px solid var(--bus);outline-offset:-4px}
+.phase-desc{color:var(--muted);font-size:14px;flex:1 1 280px;min-width:0}
+
+/* figure */
+figure{margin:0;display:flex;flex-direction:column;gap:8px}
+.scroll{overflow-x:auto}
+.flow{display:block;min-width:760px;width:100%;height:auto;color:var(--ink);font-family:var(--font-mono)}
+figcaption{color:var(--muted);font-size:13.5px;max-width:72ch}
+
+/* legend */
+.legend{display:flex;flex-wrap:wrap;gap:6px 10px;font-size:13px;color:var(--muted);align-items:center}
+
+/* tags */
+.tag{font-family:var(--font-mono);font-size:11.5px;line-height:1.35;padding:1px 5px;border-radius:3px;white-space:nowrap;
+  border:1px solid color-mix(in srgb, var(--c) 45%, transparent);color:var(--c)}
+.tag i{font-style:normal;opacity:.72}
+.tag.done{background:color-mix(in srgb, var(--c) 20%, transparent);border-color:var(--c)}
+.tag.done::after{content:" ✓"}
+.t-bus{--c:var(--bus)} .t-pwr{--c:var(--pwr)} .t-gnd{--c:var(--gnd)} .t-v33{--c:var(--v33)} .t-ic{--c:var(--ic)} .t-esp{--c:var(--esp)}
+.open{font-family:var(--font-mono);font-size:11px;color:var(--muted);opacity:.65}
+
+/* pin maps */
+.maps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:28px 32px;align-items:start}
+.part{display:flex;flex-direction:column;gap:10px;min-width:0}
+.part-head{display:flex;flex-direction:column;gap:2px}
+.part-head span{font-size:13px;color:var(--muted)}
+.dip{display:grid;grid-template-columns:minmax(0,1fr) auto 26px 46px 26px auto minmax(0,1fr);gap:2px 0;align-items:center;
+  font-family:var(--font-mono);font-size:11.5px;font-variant-numeric:tabular-nums}
+.dip .body{grid-column:4;background:var(--chip);color:var(--chip-ink);border-radius:5px;align-self:stretch;position:relative;
+  display:flex;align-items:center;justify-content:center;margin-block:-3px}
+.dip .body span{writing-mode:vertical-rl;font-size:11px;letter-spacing:.12em;white-space:nowrap}
+.dip.is-dip .body::before{content:"";position:absolute;top:0;left:50%;width:16px;height:8px;transform:translateX(-50%);
+  background:var(--bg);border-radius:0 0 8px 8px}
+.dip .num{background:var(--leg);color:var(--ink);text-align:center;height:20px;line-height:20px;font-weight:500}
+.dip .num.l{grid-column:3;border-radius:3px 0 0 3px}
+.dip .num.r{grid-column:5;border-radius:0 3px 3px 0}
+.dip .name{padding:0 6px;white-space:nowrap}
+.dip .name.l{grid-column:2;text-align:right}
+.dip .name.r{grid-column:6}
+.dip .dest{display:flex;flex-wrap:wrap;gap:3px;min-width:0}
+.dip .dest.l{grid-column:1;justify-content:flex-end}
+.dip .dest.r{grid-column:7}
+.dip .unused{color:var(--muted)}
+.pinlist{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:6px 12px;align-items:center;font-family:var(--font-mono);font-size:12px}
+.pinlist .num{background:var(--leg);padding:1px 7px;border-radius:3px;font-weight:500}
+.pinlist .dest{display:flex;flex-wrap:wrap;gap:3px}
+.later{border:1px dashed var(--line);border-radius:6px;padding:14px 16px;color:var(--muted);font-size:14px}
+@media (max-width:560px){ .dip .tag i{display:none} .dip .name{padding:0 4px} }
+
+/* wire list */
+.list-head{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:baseline;justify-content:space-between}
+.count{font-family:var(--font-mono);font-size:13px;font-variant-numeric:tabular-nums}
+button{font:inherit;font-size:13px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:5px;padding:5px 12px;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible{outline:2px solid var(--bus);outline-offset:2px}
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:26px 32px;align-items:start}
+.group{display:flex;flex-direction:column;gap:8px;min-width:0}
+.group > p{font-size:13px;color:var(--muted)}
+.wires{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.wire{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;padding:7px 2px;border-bottom:1px solid var(--line);cursor:pointer;align-items:center}
+.wire input{width:17px;height:17px;margin:0;accent-color:var(--ink)}
+.wire .ends{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
+.wire .arrow{color:var(--muted);font-family:var(--font-mono);font-size:12px}
+.wire .note{grid-column:2;font-size:12.5px;color:var(--muted)}
+.wire .plain{font-size:13.5px}
+.wire:has(input:checked) .ends,.wire:has(input:checked) .plain{opacity:.5}
+
+/* checks */
+.checks{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;max-width:76ch}
+.checks strong{font-weight:600}
+.warn{border-left:3px solid var(--pwr);padding:4px 0 4px 14px;max-width:72ch}
+</style>
+
+<div class="page">
+  <header>
+    <div class="eyebrow">Compaq Portable 486c · Enhanced Options Slot</div>
+    <h1>Breadboard wiring</h1>
+    <p>Every connection between the slot breakout, the 16550 UART, the interrupt gate and the ESP32, taken from PLAN.md. Pick the phase you are building and the pin maps and wire list follow it.</p>
+    <div class="phase">
+      <div class="seg" role="radiogroup" aria-label="Build phase">
+        <input type="radio" name="phase" id="phase-0b" value="0b" checked><label for="phase-0b">Phase 0b</label>
+        <input type="radio" name="phase" id="phase-1" value="1"><label for="phase-1">Phase 1</label>
+      </div>
+      <div class="phase-desc" id="phase-desc"></div>
+    </div>
+  </header>
+
+  <section>
+    <h2>Signal flow</h2>
+    <figure>
+      <div class="scroll">
+        <svg class="flow" viewBox="0 0 910 300" role="img" aria-label="The slot's bus signals go straight to the 16550. Its interrupt returns to slot pin 13 through a 74HCT125 gate. In Phase 1 the 16550's 5 volt outputs reach the ESP32 through a 74LVC245A powered at 3.3 volts, and the ESP32 drives the 16550 inputs directly.">
+          <defs>
+            <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker>
+          </defs>
+          <g fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="10" y="60" width="120" height="120" rx="4"/>
+            <rect x="330" y="60" width="140" height="120" rx="4"/>
+            <rect x="330" y="230" width="140" height="50" rx="4"/>
+            <rect x="600" y="50" width="120" height="60" rx="4" stroke-dasharray="5 4"/>
+            <rect x="790" y="50" width="110" height="150" rx="4" stroke-dasharray="5 4"/>
+            <line x1="130" y1="90" x2="330" y2="90" marker-end="url(#ah)" marker-start="url(#ah)"/>
+            <line x1="130" y1="140" x2="330" y2="140" marker-end="url(#ah)"/>
+            <line x1="400" y1="180" x2="400" y2="230" marker-end="url(#ah)"/>
+            <polyline points="330,255 70,255 70,180" marker-end="url(#ah)"/>
+            <line x1="470" y1="80" x2="600" y2="80" marker-end="url(#ah)" stroke-dasharray="5 4"/>
+            <line x1="720" y1="80" x2="790" y2="80" marker-end="url(#ah)" stroke-dasharray="5 4"/>
+            <line x1="790" y1="160" x2="470" y2="160" marker-end="url(#ah)" stroke-dasharray="5 4"/>
+          </g>
+          <g fill="currentColor" font-size="12" text-anchor="middle">
+            <text x="70" y="112" font-weight="600">Slot J22</text>
+            <text x="70" y="130" font-size="11">breakout</text>
+            <text x="70" y="145" font-size="11">2×25 header</text>
+            <text x="400" y="112" font-weight="600">U1 16550</text>
+            <text x="400" y="130" font-size="11">TL16C550CFN</text>
+            <text x="400" y="145" font-size="11">5 V</text>
+            <text x="400" y="252" font-weight="600">U2 74HCT125</text>
+            <text x="400" y="268" font-size="11">IRQ gate, 5 V</text>
+            <text x="660" y="76" font-weight="600">U3 74LVC245A</text>
+            <text x="660" y="93" font-size="11">powered at 3.3 V</text>
+            <text x="845" y="122" font-weight="600">ESP32</text>
+            <text x="845" y="139" font-size="11">dev board</text>
+            <text x="230" y="83" font-size="11">D0-D7</text>
+            <text x="230" y="133" font-size="11">A0-A2 CS- IOR- IOW-</text>
+            <text x="230" y="155" font-size="11">RST CLK</text>
+            <text x="408" y="209" font-size="11" text-anchor="start">INTRPT, OUT2-</text>
+            <text x="200" y="248" font-size="11">IRQA, slot pin 13</text>
+            <text x="535" y="73" font-size="11">SOUT RTS- DTR-</text>
+            <text x="535" y="95" font-size="11">BAUDOUT-</text>
+            <text x="755" y="73" font-size="11">3.3 V</text>
+            <text x="630" y="153" font-size="11">SIN CTS- DCD- RI- direct</text>
+            <text x="750" y="36" font-size="11">added in Phase 1</text>
+          </g>
+        </svg>
+      </div>
+      <figcaption>The ESP32 never touches the bus. Solid parts are Phase 0b; dashed parts join in Phase 1. Power: slot pins 15 and 16 feed the +5V rail, pins 1, 26 and 27 the ground rail.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>Pin maps</h2>
+    <div class="legend">
+      <span>Each pin shows where its wire goes:</span>
+      <span class="tag t-bus">Slot pin</span><span class="tag t-ic">another chip</span><span class="tag t-pwr">+5V</span><span class="tag t-gnd">GND</span><span class="tag t-v33">3V3</span><span class="tag t-esp">ESP32</span><span class="open">open = no wire</span>
+    </div>
+    <div class="maps" id="maps"></div>
+  </section>
+
+  <section>
+    <div class="list-head">
+      <h2>Wire list</h2>
+      <div class="phase" style="gap:14px">
+        <span class="count" id="count"></span>
+        <button type="button" id="clear">Clear ticks</button>
+      </div>
+    </div>
+    <p class="muted">Tick each wire as you place it. Ticks stay in this browser only, and ticked wires are marked on the pin maps.</p>
+    <div class="groups" id="groups"></div>
+  </section>
+
+  <section>
+    <h2>Before power goes on</h2>
+    <p class="warn"><strong>Never plug USB into the ESP32 board while the breadboard is powered from the slot.</strong> It backfeeds the Compaq's 5 V rail. Flash the board out of circuit.</p>
+    <ul class="checks">
+      <li><strong>Chip pin numbers</strong> for U1, U2 and U3 were checked against the TI datasheets in <code>reference/datasheets/</code> on 2026-11-12. That check moved DSR- to pin 37 and DCD- to pin 38.</li>
+      <li><strong>XIN needs a full-swing clock.</strong> At 5 V the TL16C550C wants at least 3.5 V (0.7 VCC) for a high on XIN, unlike its other inputs, which accept 2 V. Measure the high level on slot pin 21. If it is below 3.5 V, pass the clock through a spare U2 section: slot 21 to U2 pin 5, U2 pin 4 to GND instead of +5V, U2 pin 6 to U1 pin 16.</li>
+      <li><strong>PLCC adapter.</strong> Both jumpers at "51". With the socket empty, check continuity: DIP 1-10 to PLCC 2-11, DIP 11-20 to PLCC 13-22, DIP 21-30 to PLCC 24-33, DIP 31-40 to PLCC 35-44. Power is DIP 40, ground DIP 20.</li>
+      <li><strong>Breakout board.</strong> Check continuity from every header pin to its slot pad. With the board in the machine and nothing else connected, measure +5V on 15 and 16 against ground on 1, 26 and 27.</li>
+      <li><strong>SLOT RST polarity (pin 17) is not yet measured.</strong> MR is active high. If RST turns out active low the UART sits in reset; put one SN74HCT04N section between slot 17 and U1 pin 35.</li>
+      <li><strong>Clock on pin 21 is not yet confirmed.</strong> If there is none, use the ECS-100AX-018 oscillator (pin 14 +5V, pin 7 GND, pin 8 output, pin 1 unconnected) and leave slot 21 open. Its output is only guaranteed to reach 2.4 V, so route it through the spare U2 section the same way.</li>
+      <li><strong>Slot pins 49 (IOEN-) and 14 (BUSRDY-) stay open,</strong> as on the original modem. If the scratch register reads FF, IOEN- is the first thing to revisit.</li>
+      <li><strong>Keep slot wires under 10 cm.</strong> There are only three grounds; use all three.</li>
+      <li><strong>ESP32 board.</strong> The Hosyond board is the 30-pin layout (pinout image in <code>reference/datasheets/</code>). VIN and its GND are at the USB end of one row, 3V3 and a second GND at the USB end of the other. The board is about as wide as a breadboard's two halves, so either span two breadboards or run jumpers to it. Its module has a PCB antenna only, which is fine on the bench; the external antenna waits for the solder-on module.</li>
+      <li>TI's datasheet calls the strobes RD1-, RD2, WR1- and WR2. Here they are RD-, RD, WR- and WR, as in PLAN.md.</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+const SLOT = ["GND","D0","D1","D2","D3","D4","D5","D6","D7","CS-","IOW-","IOR-","IRQA","RDY-","+5V","+5V","RST","A0","A1","A2","CLK","RSV","WAKE-","SLTON","SPK","GND","GND","DMA","D15","D14","D13","D12","D11","D10","D9","D8","A3","A4","A5","A6","A7","A8","A9","SDMA-","TC","IRQB","IO16-","DRQ","IOEN-","DAK"];
+const PARTS = {
+  J:  {kind:"hdr", ref:"Slot", title:"Breakout header", sub:"486c slot J22, pin numbers as silkscreened: odd row left, even row right", body:"ODD · EVEN", pins:SLOT},
+  U1: {kind:"dip", ref:"U1", title:"U1 · TL16C550CFN", sub:"In the PLCC44-DIP40 adapter. DIP pin numbers, 5 V", body:"16550", pins:["D0","D1","D2","D3","D4","D5","D6","D7","RCLK","SIN","SOUT","CS0","CS1","CS2-","BAUDOUT-","XIN","XOUT","WR-","WR","VSS","RD-","RD","DDIS","TXRDY-","ADS-","A2","A1","A0","RXRDY-","INTRPT","OUT2-","RTS-","DTR-","OUT1-","MR","CTS-","DSR-","DCD-","RI-","VCC"]},
+  U2: {kind:"dip", ref:"U2", title:"U2 · SN74HCT125N", sub:"Interrupt gate, 5 V. Three sections unused", body:"HCT125", pins:["1OE-","1A","1Y","2OE-","2A","2Y","GND","3Y","3A","3OE-","4Y","4A","4OE-","VCC"]},
+  U3: {kind:"dip", ref:"U3", title:"U3 · SN74LVC245AN", sub:"5 V to 3.3 V buffer. Powered from 3.3 V, never 5 V", body:"LVC245A", phase:"1", pins:["DIR","A1","A2","A3","A4","A5","A6","A7","A8","GND","B8","B7","B6","B5","B4","B3","B2","B1","OE-","VCC"]},
+  ESP:{kind:"list", ref:"ESP", title:"ESP32 dev board", sub:"Hosyond 30-pin ESP-WROOM-32 board. Silkscreen label first, then its job. GPIO choice is a suggestion; PLAN.md does not fix it", phase:"1",
+       pins:{"VIN":"5 V in","GND":"ground","3V3":"3.3 V out","RX2":"GPIO16, UART2 RX","TX2":"GPIO17, UART2 TX","D19":"UART2 CTS in","D18":"UART2 RTS out","D34":"DTR- in","D35":"baud counter","D25":"DCD- out","D26":"RI- out"}}
+};
+const GROUPS = [
+  ["rm","Take out the Phase 0b stand-ins","These four wires come off before the ESP32 goes on."],
+  ["pwr","Power rails","Run +5V and GND on one rail pair. A 100 nF capacitor sits across each chip's supply pins."],
+  ["bus","Slot bus to U1","Direct, no buffers. Shortest wires you have."],
+  ["irq","Interrupt gate",""],
+  ["tie","Tie-offs","Unused inputs get a fixed level so nothing floats."],
+  ["loop","Serial side stand-ins","Phase 0b only: SOUT loops back to SIN so a terminal echoes what you type."],
+  ["p1pwr","ESP32 and U3 power","Put 3.3 V on its own rail and label it. U3 must never see 5 V on pin 20."],
+  ["p1dn","U1 outputs down to the ESP32","Every 5 V output passes through U3."],
+  ["p1up","ESP32 outputs to U1","Direct. 3.3 V drive meets the 16550's TTL input thresholds."]
+];
+// [id, phase, group, from, to, note]  — or [id, phase, group, null, null, plain text]
+const W = [
+  ["p1","both","pwr","J.15","+5V"],["p2","both","pwr","J.16","+5V"],
+  ["p3","both","pwr","J.1","GND"],["p4","both","pwr","J.26","GND"],["p5","both","pwr","J.27","GND"],
+  ["p6","both","pwr","U1.40","+5V"],["p7","both","pwr","U1.20","GND"],
+  ["p8","both","pwr","U2.14","+5V"],["p9","both","pwr","U2.7","GND"],
+  ["c1","both","pwr",null,null,"100 nF across U1 pins 40 and 20"],
+  ["c2","both","pwr",null,null,"100 nF across U2 pins 14 and 7"],
+  ["d0","both","bus","J.2","U1.1"],["d1","both","bus","J.3","U1.2"],["d2","both","bus","J.4","U1.3"],["d3","both","bus","J.5","U1.4"],
+  ["d4","both","bus","J.6","U1.5"],["d5","both","bus","J.7","U1.6"],["d6","both","bus","J.8","U1.7"],["d7","both","bus","J.9","U1.8"],
+  ["a0","both","bus","J.18","U1.28"],["a1","both","bus","J.19","U1.27"],["a2","both","bus","J.20","U1.26"],
+  ["cs","both","bus","J.10","U1.14"],["iow","both","bus","J.11","U1.18"],["ior","both","bus","J.12","U1.21"],
+  ["rst","both","bus","J.17","U1.35","Assumes SLOT RST is active high. Not yet measured."],
+  ["clk","both","bus","J.21","U1.16","Clock on pin 21 not yet confirmed. XOUT (pin 17) stays open."],
+  ["i1","both","irq","U1.30","U2.2"],
+  ["i2","both","irq","U1.31","U2.1","OUT2- enables the gate, the PC convention."],
+  ["i3","both","irq","U2.3","J.13","Floats until software sets OUT2."],
+  ["t1","both","tie","U1.12","+5V"],["t2","both","tie","U1.13","+5V"],
+  ["t3","both","tie","U1.19","GND"],["t4","both","tie","U1.22","GND"],["t5","both","tie","U1.25","GND"],
+  ["t6","both","tie","U1.15","U1.9","Transmit clock feeds the receiver."],
+  ["t7","both","tie","U1.37","GND","Modem always ready."],
+  ["t8","both","tie","U2.5","GND"],["t9","both","tie","U2.9","GND"],["t10","both","tie","U2.12","GND"],
+  ["t11","both","tie","U2.4","+5V"],["t12","both","tie","U2.10","+5V"],["t13","both","tie","U2.13","+5V"],
+  ["l1","0b","loop","U1.11","U1.10","Loopback."],
+  ["l2","0b","loop","U1.36","GND"],["l3","0b","loop","U1.38","GND"],
+  ["l4","0b","loop","U1.39","+5V","Not in PLAN.md. Holds the unused RI- input inactive instead of floating."],
+  ["e1","1","p1pwr","ESP.VIN","+5V"],["e2","1","p1pwr","ESP.GND","GND"],
+  ["e3","1","p1pwr",null,null,"470 uF across +5V and GND, close to the ESP32. Mind the polarity."],
+  ["e4","1","p1pwr","ESP.3V3","3V3"],
+  ["e5","1","p1pwr","U3.20","3V3"],["e6","1","p1pwr","U3.10","GND"],
+  ["e7","1","p1pwr",null,null,"100 nF across U3 pins 20 and 10"],
+  ["e8","1","p1pwr","U3.1","3V3","Direction A to B."],
+  ["e9","1","p1pwr","U3.19","GND","Always enabled."],
+  ["e10","1","p1pwr","U3.6","GND"],["e11","1","p1pwr","U3.7","GND"],["e12","1","p1pwr","U3.8","GND"],["e13","1","p1pwr","U3.9","GND"],
+  ["n1","1","p1dn","U1.11","U3.2"],["n2","1","p1dn","U1.32","U3.3"],["n3","1","p1dn","U1.33","U3.4"],
+  ["n4","1","p1dn","U1.15","U3.5","In addition to the RCLK link. Can wait until baud tracking."],
+  ["n5","1","p1dn","U3.18","ESP.RX2"],["n6","1","p1dn","U3.17","ESP.D19"],["n7","1","p1dn","U3.16","ESP.D34"],["n8","1","p1dn","U3.15","ESP.D35"],
+  ["u1","1","p1up","ESP.TX2","U1.10"],["u2","1","p1up","ESP.D18","U1.36"],["u3","1","p1up","ESP.D25","U1.38"],["u4","1","p1up","ESP.D26","U1.39"]
+];
+const PHASE_DESC = {
+  "0b":"UART on the bus, no ESP32. The 486c should see a working COM2: scratch register test in DEBUG, then a terminal echoing through the SOUT-SIN loop.",
+  "1":"ESP32 on the serial side through the level shifter. Everything from Phase 0b stays except the four stand-in wires."
+};
+
+const KEY = "eos-breadboard-wiring";
+const state = {phase:"0b", done:new Set()};
+try { const s = JSON.parse(localStorage.getItem(KEY) || "{}"); if (s.phase === "1" || s.phase === "0b") state.phase = s.phase; (s.done || []).forEach(x => state.done.add(x)); } catch (e) {}
+function save(){ try { localStorage.setItem(KEY, JSON.stringify({phase:state.phase, done:[...state.done]})); } catch (e) {} }
+
+function items(){
+  const out = [];
+  for (const [id, ph, group, a, b, note] of W) {
+    if (ph === "both" || ph === state.phase) out.push({id, group, a, b, note});
+    else if (ph === "0b" && state.phase === "1") out.push({id:"rm-" + id, group:"rm", a, b, note:"Remove.", remove:true});
+  }
+  return out;
+}
+function ep(s){ const i = s.indexOf("."); return i < 0 ? {rail:s} : {part:s.slice(0, i), pin:s.slice(i + 1)}; }
+function tag(s, done){
+  const e = ep(s); let cls, txt;
+  if (e.rail) { cls = e.rail === "GND" ? "t-gnd" : e.rail === "3V3" ? "t-v33" : "t-pwr"; txt = e.rail; }
+  else {
+    const p = PARTS[e.part];
+    if (e.part === "J") { cls = "t-bus"; txt = "Slot " + e.pin + " <i>" + p.pins[e.pin - 1] + "</i>"; }
+    else if (e.part === "ESP") { cls = "t-esp"; txt = "ESP " + e.pin + " <i>" + p.pins[e.pin] + "</i>"; }
+    else { cls = "t-ic"; txt = e.part + "·" + e.pin + " <i>" + p.pins[e.pin - 1] + "</i>"; }
+  }
+  return '<span class="tag ' + cls + (done ? " done" : "") + '">' + txt + "</span>";
+}
+
+function renderMaps(){
+  const idx = {};
+  for (const it of items()) {
+    if (!it.a || it.remove) continue;
+    (idx[it.a] = idx[it.a] || []).push({other:it.b, id:it.id});
+    (idx[it.b] = idx[it.b] || []).push({other:it.a, id:it.id});
+  }
+  const dest = key => (idx[key] || []).map(c => tag(c.other, state.done.has(c.id))).join("") || '<span class="open">open</span>';
+  let html = "";
+  for (const [key, p] of Object.entries(PARTS)) {
+    if (p.phase === "1" && state.phase !== "1") continue;
+    html += '<div class="part"><div class="part-head"><h3>' + p.title + "</h3><span>" + p.sub + "</span></div>";
+    if (p.kind === "list") {
+      html += '<div class="pinlist">';
+      for (const [pin, role] of Object.entries(p.pins)) html += '<span class="num">' + pin + "</span><span>" + role + '</span><span class="dest">' + dest(key + "." + pin) + "</span>";
+      html += "</div>";
+    } else {
+      const n = p.pins.length, rows = n / 2;
+      html += '<div class="dip ' + (p.kind === "dip" ? "is-dip" : "is-hdr") + '"><div class="body" style="grid-row:1 / span ' + rows + '"><span>' + p.body + "</span></div>";
+      for (let r = 0; r < rows; r++) {
+        const L = p.kind === "dip" ? r + 1 : 2 * r + 1, R = p.kind === "dip" ? n - r : 2 * r + 2;
+        const row = ' style="grid-row:' + (r + 1) + '"';
+        const u = k => idx[key + "." + k] ? "" : " unused";
+        html += '<div class="dest l"' + row + ">" + dest(key + "." + L) + '</div><div class="name l' + u(L) + '"' + row + ">" + p.pins[L - 1] + '</div><div class="num l"' + row + ">" + L + "</div>"
+              + '<div class="num r"' + row + ">" + R + '</div><div class="name r' + u(R) + '"' + row + ">" + p.pins[R - 1] + '</div><div class="dest r"' + row + ">" + dest(key + "." + R) + "</div>";
+      }
+      html += "</div>";
+    }
+    html += "</div>";
+  }
+  if (state.phase !== "1") html += '<div class="part"><div class="later">U3 (74LVC245A) and the ESP32 are not on the board yet. Switch to Phase 1 to see their pins.</div></div>';
+  document.getElementById("maps").innerHTML = html;
+}
+
+function renderList(){
+  const all = items(); let html = "";
+  for (const [g, title, blurb] of GROUPS) {
+    const rows = all.filter(it => it.group === g);
+    if (!rows.length) continue;
+    html += '<div class="group"><h3>' + title + "</h3>" + (blurb ? "<p>" + blurb + "</p>" : "") + '<div class="wires">';
+    for (const it of rows) {
+      html += '<label class="wire"><input type="checkbox" id="w-' + it.id + '" data-id="' + it.id + '"' + (state.done.has(it.id) ? " checked" : "") + ">";
+      html += it.a ? '<span class="ends">' + tag(it.a) + '<span class="arrow">' + (it.remove ? "✕" : "→") + "</span>" + tag(it.b) + "</span>"
+                   : '<span class="plain">' + it.note + "</span>";
+      if (it.a && it.note) html += '<span class="note">' + it.note + "</span>";
+      html += "</label>";
+    }
+    html += "</div></div>";
+  }
+  document.getElementById("groups").innerHTML = html;
+}
+function renderCount(){
+  const all = items(), n = all.filter(it => state.done.has(it.id)).length;
+  document.getElementById("count").textContent = n + " of " + all.length + " placed";
+}
+function renderAll(){
+  document.getElementById("phase-" + state.phase).checked = true;
+  document.getElementById("phase-desc").textContent = PHASE_DESC[state.phase];
+  renderMaps(); renderList(); renderCount();
+}
+document.querySelectorAll('input[name="phase"]').forEach(r => r.addEventListener("change", () => { state.phase = r.value; save(); renderAll(); }));
+document.getElementById("groups").addEventListener("change", e => {
+  const id = e.target.dataset && e.target.dataset.id; if (!id) return;
+  if (e.target.checked) state.done.add(id); else state.done.delete(id);
+  save(); renderMaps(); renderCount();
+});
+document.getElementById("clear").addEventListener("click", () => { state.done.clear(); save(); renderAll(); });
+renderAll();
+</script>
