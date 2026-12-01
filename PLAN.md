@@ -73,12 +73,13 @@ Directions are from the card's point of view.
 | SLOT RST | 17 | In | Reset, active high (as ISA RESET DRV). Idles low on the 486c (0.16 V, measured 2026-11-30). |
 | COMMCLK ("Mclock") | 21 | In | 1.8432 MHz UART clock (LTE Lite). The 486c System I/O board has a 1.8432 MHz oscillator (Y2), and pin 21 carries a running clock (2.4 V DC average, measured 2026-11-30). |
 | DMA | 28 | In | High during DMA cycles (acts as ISA AEN). Only needed for own decode. |
+| MSPKDRV ("SPKDRV") | 25 | Out | Audio to the system speaker, 5 V RMS max into 10K (LTE Lite). Carries the dial and connect sounds; see "Speaker audio". Not yet verified on the 486c. |
 | +5V | 15, 16 | — | 350 mA total (LTE Lite figure). |
 | GND | 1, 26, 27 | — | Only three grounds. Keep wiring short. |
 
 Not used: BUSRDY- (14; the 16550 is fast enough without wait states),
 WAKEUP- (23, leave unconnected), SLOT ON (24), remaining DMA signals,
-SLOT IRQB (46), I/O16- (47). MSPKDRV (25) is optional, see Phase 4.
+SLOT IRQB (46), I/O16- (47).
 
 ---
 
@@ -190,16 +191,20 @@ pins (0, 2, 5, 12, 15); 34 and 35 are input-only.
 | RTS- | 32 | 19 (D19) | UART2 CTS | In | 74LVC |
 | CTS- | 36 | 18 (D18) | UART2 RTS | Out | None |
 | DTR- | 33 | 34 (D34) | GPIO | In | 74LVC |
-| DCD- | 38 | 25 (D25) | GPIO | Out | None |
+| DCD- | 38 | 27 (D27) | GPIO | Out | None |
 | RI- | 39 | 26 (D26) | GPIO | Out | None |
 | BAUDOUT- | 15 | 35 (D35) | Pulse counter | In | 74LVC |
+| Speaker audio | — | 25 (D25) | DAC1 | Out | None (RC filter and coupling capacitor to slot pin 25) |
 | OLED SDA | — | 21 (D21) | I2C | In/out | None (3.3V bus) |
 | OLED SCL | — | 22 (D22) | I2C | Out | None (3.3V bus) |
 
 DSR- (DIP pin 37) is tied low (modem always ready). Note that DSR- is
-pin 37 and DCD- pin 38 on the DIP-40 pinout. Total: 10 GPIOs, 8 for the
-UART side and 2 for the status display. UART2 keeps UART0 and the USB
-console free for debugging.
+pin 37 and DCD- pin 38 on the DIP-40 pinout. Total: 11 GPIOs, 8 for the
+UART side, 2 for the status display and 1 for speaker audio. UART2 keeps
+UART0 and the USB console free for debugging.
+
+GPIO25 and GPIO26 are the ESP32's only two DAC outputs. DCD- moved from
+GPIO25 to GPIO27 (2026-12-01) to free DAC1 for speaker audio.
 
 The prototyping board's module has a PCB antenna only. The final card
 uses a solder-on module with a U.FL connector (ESP32-WROOM-32U), which
@@ -227,6 +232,53 @@ UART to match. Maximum is 115200 with the 1.8432 MHz clock (BAUDOUT- at
 1.8432 MHz).
 
 Early phases can skip this and use a fixed rate on both sides.
+
+### Speaker audio (MSPKDRV)
+
+Slot pin 25 lets the card play audio through the system speaker, as the
+original modem did for dial and handshake sounds. The card uses it for
+the same purpose: dial tone, tone dialling, ringback, busy tone and a
+handshake sound (see "Dialling sequence" in Phase 3).
+
+**Not yet verified on the 486c.** The only description of pin 25 is the
+LTE Lite guide's: an input to the system, 5 V RMS maximum into 10K.
+Whether the 486c routes it to its speaker, and at what volume, is
+unknown until the Phase 1 test.
+
+Source: ESP32 DAC1 on GPIO25. The DAC is 8-bit and swings 0 to 3.3 V,
+about 1.1 V RMS for a full-scale sine, well inside the 5 V RMS limit.
+A DAC is used instead of a PWM pin because tone dialling is two sine
+waves summed and the handshake sound is close to noise; neither is a
+square wave.
+
+```
+GPIO25 --[ R1 1K ]--+--[ C2 1 uF ]--> slot pin 25
+                    |
+                 [ C1 47 nF ]
+                    |
+                   GND
+```
+
+- R1 and C1 are a low-pass filter at about 3.4 kHz, which removes the
+  steps of an 8 kHz sample rate.
+- C2 blocks DC in both directions: the DAC idles at mid-scale, and the
+  DC level the 486c puts on pin 25 has not been measured. Use a film or
+  ceramic capacitor, which has no polarity. Into 10K the low corner is
+  about 15 Hz.
+- Volume is set in firmware by scaling the samples (`ATL`). For
+  breadboarding, a 10K trimmer in place of R1 finds the right level;
+  change C1 to keep the corner if R1 changes for good.
+- The DAC output is switched off when no sound is playing, so WiFi
+  transmit noise on the 3.3 V rail does not reach the speaker during a
+  call.
+
+Firmware: samples are generated at 8 kHz and fed to the DAC from a timer
+or the DAC's DMA mode, not from the main loop, so sound does not stutter
+while the TCP connection is being opened. The call-progress tones are
+synthesised (dial tone 350 + 440 Hz, ringback 440 + 480 Hz, busy 480 +
+620 Hz, the standard DTMF pairs). The handshake sound is either
+synthesised (answer tone, then filtered noise) or an 8 kHz 8-bit
+recording in flash, about 8 KB per second.
 
 ### Rear panel: antenna and status display
 
@@ -515,9 +567,40 @@ set the divisor and `O 3FB 03` again before any polled test.
   so WiFi range and TX power are tested as they will be used. Compare
   signal strength with the case closed.
 
+Speaker path test (settles whether pin 25 works on the 486c before the
+card PCB is designed):
+
+1. With the breakout in the slot and nothing connected to pin 25,
+   measure its DC voltage and its resistance to ground (power off).
+   Record both; the 10K figure is from the LTE Lite guide.
+2. On the original modem, check continuity from J1 pad 25 to see where
+   the modem's speaker signal came from. No connection would be a
+   warning that the 486c does not use the pin.
+3. Build the R1/C1/C2 network from "Speaker audio" and play a 1 kHz sine
+   from DAC1 with a test sketch. Start at low amplitude.
+4. Record: audible or not, the level at full scale, and whether the
+   machine's volume control or any Setup option affects it.
+
+A check that needs no ESP32: SOUT sending the letter `U` back to back is
+a square wave at half the baud rate (600 Hz at 1200 baud). Feed SOUT
+through 10K and the 1 uF capacitor into pin 25 and hold `U` down in a
+terminal.
+
+If pin 25 is silent on the 486c, the fallback is a small speaker or
+piezo on the card driven from the same filter through a transistor.
+
 Quick win: flashing an existing ESP32 WiFi modem firmware such as Zimodem
 at this point gives a working modem and validates the hardware, before
 writing any custom AT code.
+
+Zimodem is a hardware check only, not the final firmware. Its source
+(commit a534e51, 2026-10-06) has no speaker output and no dial delay:
+`DEFAULT_PIN_SND` is defined for each board and never used, `ATM` is
+accepted and ignored, `ATL` is a different command (resend last packet),
+and `ATD` answers as soon as the TCP connection opens. The dial sounds
+and dial timing below are therefore part of the custom firmware. Adding
+them to a Zimodem fork is the alternative; it would mean changing its
+blocking dial code.
 
 ---
 
@@ -554,6 +637,40 @@ Modem control lines:
 - DTR- drop hangs up
 - RI- pulses on an incoming connection
 
+### Dialling sequence
+
+A real modem takes several seconds between `ATD` and `CONNECT`, and DOS
+dialling software expects that. The firmware reproduces the delay and
+plays the matching sounds through the system speaker.
+
+| Step | Sound | Duration | Register |
+|------|-------|----------|----------|
+| Off hook, wait for dial tone | Dial tone | 2 s | S6 |
+| Dial | One DTMF pair per character of the dial string, at most 11 | 95 ms on, 95 ms off each | S11 |
+| Comma in the dial string | Silence | 2 s | S8 |
+| Ringing | Ringback, until the TCP connection opens or fails | At least one ring | — |
+| Answer | Handshake sound | About 4 s | Spare register, number to be chosen |
+| Connected | Speaker off, DCD- asserted, `CONNECT <rate>` sent | | |
+
+- The TCP connection is opened in the background when `ATD` arrives, so
+  the sequence adds no time beyond its own length.
+- **The timing does not depend on the speaker.** `ATM0` silences the
+  sounds and leaves every delay in place. A separate register setting
+  skips the sequence and connects at once, for scripts that want speed.
+- Failure: connection refused plays a busy tone and returns `BUSY`; no
+  reply within S7 seconds (default 50) returns `NO ANSWER`; WiFi not
+  associated returns `NO DIALTONE` with no dial tone played.
+- Any character from the PC during the sequence cancels the call with
+  `NO CARRIER`, as on a Hayes modem. Terminal programs rely on this for
+  their "abort dial" key.
+- `ATM0` speaker off, `ATM1` on until connected (default), `ATM2` and
+  `ATM3` accepted and treated as `ATM1`. `ATL0`-`ATL3` set the volume.
+- `ATDP` (pulse dial) plays clicks instead of DTMF pairs.
+- An incoming connection with auto-answer plays the handshake sound
+  before `CONNECT`.
+- Nothing plays in data mode, so file transfers (ZMODEM and the rest)
+  are unaffected.
+
 ---
 
 ## Phase 4: Polish
@@ -564,7 +681,11 @@ Modem control lines:
 - External OLED status display: I2C driver, status screen, and firmware
   that tolerates the display being absent or unplugged while running
 - Telnet option negotiation, phonebook of host aliases
-- Optional: dial and connect sounds through the system speaker via MSPKDRV (pin 25)
+- Speaker audio network (R1, C1, C2) on the card PCB, with the values
+  settled on the breadboard
+- A recorded handshake in place of the synthesised one, if the
+  synthesised one is not convincing. The original card was a 9600 bps
+  modem, so a V.32 handshake is the matching sound
 
 ---
 
@@ -596,6 +717,7 @@ handles ISA cycles with wait states (as PicoGUS and PicoMEM do).
 6. **Signal integrity** — three ground pins and a fine-pitch connector; keep bus wiring short
 7. **Phone line in the display jack** — an RJ12 in a phone-jack opening invites it; ring voltage would destroy the card
 8. **Rear opening not yet measured** — the plate, connector positions and pigtail length all depend on it
+9. **MSPKDRV unverified on the 486c** — the pin's function and level come from the LTE Lite guide; the Phase 1 speaker test settles it, with an on-card speaker as the fallback
 
 ## Shopping List
 
@@ -622,3 +744,4 @@ handles ISA cycles with wait states (as PicoGUS and PicoMEM do).
 - [x] 470 uF 25V electrolytic x2 (Vishay MAL219056471E3; fit one only) — ordered from Mouser 2026-11-11
 - [x] 100 nF X7R leaded x10 (Vishay K104K15X7RF5TL2) — ordered from Mouser 2026-11-11
 - [ ] Breadboard, short jumpers, resistors (100 ohm, 4.7K, 10K)
+- [ ] Speaker audio: 1K resistor, 47 nF capacitor, 1 uF film or ceramic capacitor, 10K trimmer for breadboarding

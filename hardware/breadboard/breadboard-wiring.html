@@ -239,7 +239,7 @@ const PARTS = {
   U2: {kind:"dip", ref:"U2", title:"U2 · SN74HCT125N", sub:"Interrupt gate, 5 V. Three sections unused", body:"HCT125", pins:["1OE-","1A","1Y","2OE-","2A","2Y","GND","3Y","3A","3OE-","4Y","4A","4OE-","VCC"]},
   U3: {kind:"dip", ref:"U3", title:"U3 · SN74LVC245AN", sub:"5 V to 3.3 V buffer. Powered from 3.3 V, never 5 V", body:"LVC245A", phase:"1", pins:["DIR","A1","A2","A3","A4","A5","A6","A7","A8","GND","B8","B7","B6","B5","B4","B3","B2","B1","OE-","VCC"]},
   ESP:{kind:"list", ref:"ESP", title:"ESP32 dev board", sub:"Hosyond 30-pin ESP-WROOM-32 board. Silkscreen label first, then its job. GPIO choice is a suggestion; PLAN.md does not fix it", phase:"1",
-       pins:{"VIN":"5 V in","GND":"ground","3V3":"3.3 V out","RX2":"GPIO16, UART2 RX","TX2":"GPIO17, UART2 TX","D19":"UART2 CTS in","D18":"UART2 RTS out","D34":"DTR- in","D35":"baud counter","D25":"DCD- out","D26":"RI- out"}}
+       pins:{"VIN":"5 V in","GND":"ground","3V3":"3.3 V out","RX2":"GPIO16, UART2 RX","TX2":"GPIO17, UART2 TX","D19":"UART2 CTS in","D18":"UART2 RTS out","D34":"DTR- in","D35":"baud counter","D27":"DCD- out","D26":"RI- out","D25":"speaker audio, DAC1"}}
 };
 const GROUPS = [
   ["rm","Take out the Phase 0b stand-ins","These four wires come off before the ESP32 goes on."],
@@ -289,7 +289,8 @@ const W = [
   ["n1","1","p1dn","U1.11","U3.2"],["n2","1","p1dn","U1.32","U3.3"],["n3","1","p1dn","U1.33","U3.4"],
   ["n4","1","p1dn","U1.15","U3.5","In addition to the RCLK link. Can wait until baud tracking."],
   ["n5","1","p1dn","U3.18","ESP.RX2"],["n6","1","p1dn","U3.17","ESP.D19"],["n7","1","p1dn","U3.16","ESP.D34"],["n8","1","p1dn","U3.15","ESP.D35"],
-  ["u1","1","p1up","ESP.TX2","U1.10"],["u2","1","p1up","ESP.D18","U1.36"],["u3","1","p1up","ESP.D25","U1.38"],["u4","1","p1up","ESP.D26","U1.39"]
+  ["u1","1","p1up","ESP.TX2","U1.10"],["u2","1","p1up","ESP.D18","U1.36"],["u3","1","p1up","ESP.D27","U1.38","Moved from D25 on 2026-12-01 to free the DAC pin for speaker audio."],["u4","1","p1up","ESP.D26","U1.39"],
+  ["s1","1","p1up","ESP.D25","J.25","Not a plain wire. D25 to a 1K resistor, then a 1 uF film or ceramic capacitor in series to slot pin 25, with 47 nF from the resistor-capacitor junction to GND. Slot pin 25 as a speaker input is not yet verified on the 486c; see the speaker path test in PLAN.md, Phase 1."]
 ];
 const PHASE_DESC = {
   "0b":"UART on the bus, no ESP32. The 486c should see a working COM1 (3F8, IRQ4; the built-in port holds COM2): scratch register test in DEBUG, then a terminal echoing through the SOUT-SIN loop.",
