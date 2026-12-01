@@ -94,6 +94,7 @@ figcaption{color:var(--muted);font-size:13.5px;max-width:72ch}
 .dip .dest.l{grid-column:1;justify-content:flex-end}
 .dip .dest.r{grid-column:7}
 .dip .unused{color:var(--muted)}
+.dip .alt{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:0 3px}
 .pinlist{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:6px 12px;align-items:center;font-family:var(--font-mono);font-size:12px}
 .pinlist .num{background:var(--leg);padding:1px 7px;border-radius:3px;font-weight:500}
 .pinlist .dest{display:flex;flex-wrap:wrap;gap:3px}
@@ -195,6 +196,7 @@ button:focus-visible{outline:2px solid var(--bus);outline-offset:2px}
     <div class="legend">
       <span>Each pin shows where its wire goes:</span>
       <span class="tag t-bus">Slot pin</span><span class="tag t-ic">another chip</span><span class="tag t-pwr">+5V</span><span class="tag t-gnd">GND</span><span class="tag t-v33">3V3</span><span class="tag t-esp">ESP32</span><span class="open">open = no wire</span>
+      <span>U1 numbers everywhere on this page are adapter DIP legs, not FN chip pins.</span>
     </div>
     <div class="maps" id="maps"></div>
   </section>
@@ -216,11 +218,11 @@ button:focus-visible{outline:2px solid var(--bus);outline-offset:2px}
     <p class="warn"><strong>Never plug USB into the ESP32 board while the breadboard is powered from the slot.</strong> It backfeeds the Compaq's 5 V rail. Flash the board out of circuit.</p>
     <ul class="checks">
       <li><strong>Chip pin numbers</strong> for U1, U2 and U3 were checked against the TI datasheets in <code>reference/datasheets/</code> on 2026-11-12. That check moved DSR- to pin 37 and DCD- to pin 38.</li>
-      <li><strong>XIN needs a full-swing clock.</strong> At 5 V the TL16C550C wants at least 3.5 V (0.7 VCC) for a high on XIN, unlike its other inputs, which accept 2 V. Measure the high level on slot pin 21. If it is below 3.5 V, pass the clock through a spare U2 section: slot 21 to U2 pin 5, U2 pin 4 to GND instead of +5V, U2 pin 6 to U1 pin 16.</li>
+      <li><strong>XIN needs a full-swing clock.</strong> At 5 V the TL16C550C wants at least 3.5 V (0.7 VCC) for a high on XIN, unlike its other inputs, which accept 2 V. Slot pin 21 reads 2.4 V DC average on a multimeter (2026-11-30), which for a 50% duty clock implies a swing of about 0 to 4.8 V; that is an estimate, not a scope measurement. Wire it straight to XIN. If the echo test misbehaves, pass the clock through a spare U2 section: slot 21 to U2 pin 5, U2 pin 4 to GND instead of +5V, U2 pin 6 to U1 pin 16.</li>
       <li><strong>PLCC adapter.</strong> Both jumpers at "51". With the socket empty, check continuity: DIP 1-10 to PLCC 2-11, DIP 11-20 to PLCC 13-22, DIP 21-30 to PLCC 24-33, DIP 31-40 to PLCC 35-44. Power is DIP 40, ground DIP 20.</li>
-      <li><strong>Breakout board.</strong> Check continuity from every header pin to its slot pad. With the board in the machine and nothing else connected, measure +5V on 15 and 16 against ground on 1, 26 and 27.</li>
-      <li><strong>SLOT RST polarity (pin 17) is not yet measured.</strong> MR is active high. If RST turns out active low the UART sits in reset; put one SN74HCT04N section between slot 17 and U1 pin 35.</li>
-      <li><strong>Clock on pin 21 is not yet confirmed.</strong> If there is none, use the ECS-100AX-018 oscillator (pin 14 +5V, pin 7 GND, pin 8 output, pin 1 unconnected) and leave slot 21 open. Its output is only guaranteed to reach 2.4 V, so route it through the spare U2 section the same way.</li>
+      <li><strong>Breakout board.</strong> Check continuity from every header pin to its slot pad. With the board in the machine and nothing else connected, measure +5V on 15 and 16 against ground on 1, 26 and 27. Done 2026-11-30: 1, 26 and 27 are ground, 15 and 16 are joined and read 5 V.</li>
+      <li><strong>SLOT RST (pin 17) is active high.</strong> It idles at 0.16 V at a DOS prompt (measured 2026-11-30), so it wires straight to MR on U1 pin 35 with no inverter.</li>
+      <li><strong>Clock on pin 21 is confirmed</strong> (measured 2026-11-30), so the ECS-100AX-018 oscillator is not needed.</li>
       <li><strong>Slot pins 49 (IOEN-) and 14 (BUSRDY-) stay open,</strong> as on the original modem. If the scratch register reads FF, IOEN- is the first thing to revisit.</li>
       <li><strong>Keep slot wires under 10 cm.</strong> There are only three grounds; use all three.</li>
       <li><strong>ESP32 board.</strong> The Hosyond board is the 30-pin layout (pinout image in <code>reference/datasheets/</code>). VIN and its GND are at the USB end of one row, 3V3 and a second GND at the USB end of the other. The board is about as wide as a breadboard's two halves, so either span two breadboards or run jumpers to it. Its module has a PCB antenna only, which is fine on the bench; the external antenna waits for the solder-on module.</li>
@@ -233,7 +235,7 @@ button:focus-visible{outline:2px solid var(--bus);outline-offset:2px}
 const SLOT = ["GND","D0","D1","D2","D3","D4","D5","D6","D7","CS-","IOW-","IOR-","IRQA","RDY-","+5V","+5V","RST","A0","A1","A2","CLK","RSV","WAKE-","SLTON","SPK","GND","GND","DMA","D15","D14","D13","D12","D11","D10","D9","D8","A3","A4","A5","A6","A7","A8","A9","SDMA-","TC","IRQB","IO16-","DRQ","IOEN-","DAK"];
 const PARTS = {
   J:  {kind:"hdr", ref:"Slot", title:"Breakout header", sub:"486c slot J22, pin numbers as silkscreened: odd row left, even row right", body:"ODD · EVEN", pins:SLOT},
-  U1: {kind:"dip", ref:"U1", title:"U1 · TL16C550CFN", sub:"In the PLCC44-DIP40 adapter. DIP pin numbers, 5 V", body:"16550", pins:["D0","D1","D2","D3","D4","D5","D6","D7","RCLK","SIN","SOUT","CS0","CS1","CS2-","BAUDOUT-","XIN","XOUT","WR-","WR","VSS","RD-","RD","DDIS","TXRDY-","ADS-","A2","A1","A0","RXRDY-","INTRPT","OUT2-","RTS-","DTR-","OUT1-","MR","CTS-","DSR-","DCD-","RI-","VCC"]},
+  U1: {kind:"dip", ref:"U1", title:"U1 · TL16C550CFN", sub:"44-pin FN (PLCC) chip in the PLCC44-DIP40 adapter, 5 V. The boxed numbers are the adapter's DIP-40 legs, which is where the wires go. The small fn numbers are the chip's own pins. FN pins 1, 12, 23 and 34 are NC and have no adapter leg", body:"16550", alt:k => k + 1 + Math.floor((k - 1) / 10), pins:["D0","D1","D2","D3","D4","D5","D6","D7","RCLK","SIN","SOUT","CS0","CS1","CS2-","BAUDOUT-","XIN","XOUT","WR-","WR","VSS","RD-","RD","DDIS","TXRDY-","ADS-","A2","A1","A0","RXRDY-","INTRPT","OUT2-","RTS-","DTR-","OUT1-","MR","CTS-","DSR-","DCD-","RI-","VCC"]},
   U2: {kind:"dip", ref:"U2", title:"U2 · SN74HCT125N", sub:"Interrupt gate, 5 V. Three sections unused", body:"HCT125", pins:["1OE-","1A","1Y","2OE-","2A","2Y","GND","3Y","3A","3OE-","4Y","4A","4OE-","VCC"]},
   U3: {kind:"dip", ref:"U3", title:"U3 · SN74LVC245AN", sub:"5 V to 3.3 V buffer. Powered from 3.3 V, never 5 V", body:"LVC245A", phase:"1", pins:["DIR","A1","A2","A3","A4","A5","A6","A7","A8","GND","B8","B7","B6","B5","B4","B3","B2","B1","OE-","VCC"]},
   ESP:{kind:"list", ref:"ESP", title:"ESP32 dev board", sub:"Hosyond 30-pin ESP-WROOM-32 board. Silkscreen label first, then its job. GPIO choice is a suggestion; PLAN.md does not fix it", phase:"1",
@@ -262,14 +264,14 @@ const W = [
   ["d4","both","bus","J.6","U1.5"],["d5","both","bus","J.7","U1.6"],["d6","both","bus","J.8","U1.7"],["d7","both","bus","J.9","U1.8"],
   ["a0","both","bus","J.18","U1.28"],["a1","both","bus","J.19","U1.27"],["a2","both","bus","J.20","U1.26"],
   ["cs","both","bus","J.10","U1.14"],["iow","both","bus","J.11","U1.18"],["ior","both","bus","J.12","U1.21"],
-  ["rst","both","bus","J.17","U1.35","Assumes SLOT RST is active high. Not yet measured."],
-  ["clk","both","bus","J.21","U1.16","Clock on pin 21 not yet confirmed. XOUT (pin 17) stays open."],
+  ["rst","both","bus","J.17","U1.35","SLOT RST idles low on the 486c (0.16 V, measured 2026-11-30), so it is active high and needs no inverter."],
+  ["clk","both","bus","J.21","U1.16","Clock confirmed on pin 21 (2.4 V DC average, measured 2026-11-30). XOUT (pin 17) stays open."],
   ["i1","both","irq","U1.30","U2.2"],
   ["i2","both","irq","U1.31","U2.1","OUT2- enables the gate, the PC convention."],
   ["i3","both","irq","U2.3","J.13","Floats until software sets OUT2."],
   ["t1","both","tie","U1.12","+5V"],["t2","both","tie","U1.13","+5V"],
   ["t3","both","tie","U1.19","GND"],["t4","both","tie","U1.22","GND"],["t5","both","tie","U1.25","GND"],
-  ["t6","both","tie","U1.15","U1.9","Transmit clock feeds the receiver."],
+  ["t6","both","tie","U1.15","U1.9","Transmit clock feeds the receiver. Without this wire nothing is ever received."],
   ["t7","both","tie","U1.37","GND","Modem always ready."],
   ["t8","both","tie","U2.5","GND"],["t9","both","tie","U2.9","GND"],["t10","both","tie","U2.12","GND"],
   ["t11","both","tie","U2.4","+5V"],["t12","both","tie","U2.10","+5V"],["t13","both","tie","U2.13","+5V"],
@@ -290,7 +292,7 @@ const W = [
   ["u1","1","p1up","ESP.TX2","U1.10"],["u2","1","p1up","ESP.D18","U1.36"],["u3","1","p1up","ESP.D25","U1.38"],["u4","1","p1up","ESP.D26","U1.39"]
 ];
 const PHASE_DESC = {
-  "0b":"UART on the bus, no ESP32. The 486c should see a working COM2: scratch register test in DEBUG, then a terminal echoing through the SOUT-SIN loop.",
+  "0b":"UART on the bus, no ESP32. The 486c should see a working COM1 (3F8, IRQ4; the built-in port holds COM2): scratch register test in DEBUG, then a terminal echoing through the SOUT-SIN loop.",
   "1":"ESP32 on the serial side through the level shifter. Everything from Phase 0b stays except the four stand-in wires."
 };
 
@@ -309,15 +311,15 @@ function items(){
 }
 function ep(s){ const i = s.indexOf("."); return i < 0 ? {rail:s} : {part:s.slice(0, i), pin:s.slice(i + 1)}; }
 function tag(s, done){
-  const e = ep(s); let cls, txt;
+  const e = ep(s); let cls, txt, tip = "";
   if (e.rail) { cls = e.rail === "GND" ? "t-gnd" : e.rail === "3V3" ? "t-v33" : "t-pwr"; txt = e.rail; }
   else {
     const p = PARTS[e.part];
     if (e.part === "J") { cls = "t-bus"; txt = "Slot " + e.pin + " <i>" + p.pins[e.pin - 1] + "</i>"; }
     else if (e.part === "ESP") { cls = "t-esp"; txt = "ESP " + e.pin + " <i>" + p.pins[e.pin] + "</i>"; }
-    else { cls = "t-ic"; txt = e.part + "·" + e.pin + " <i>" + p.pins[e.pin - 1] + "</i>"; }
+    else { cls = "t-ic"; txt = e.part + "·" + e.pin + " <i>" + p.pins[e.pin - 1] + "</i>"; if (p.alt) tip = ' title="Adapter DIP leg ' + e.pin + ", chip FN pin " + p.alt(+e.pin) + '"'; }
   }
-  return '<span class="tag ' + cls + (done ? " done" : "") + '">' + txt + "</span>";
+  return '<span class="tag ' + cls + (done ? " done" : "") + '"' + tip + '>' + txt + "</span>";
 }
 
 function renderMaps(){
@@ -343,8 +345,8 @@ function renderMaps(){
         const L = p.kind === "dip" ? r + 1 : 2 * r + 1, R = p.kind === "dip" ? n - r : 2 * r + 2;
         const row = ' style="grid-row:' + (r + 1) + '"';
         const u = k => idx[key + "." + k] ? "" : " unused";
-        html += '<div class="dest l"' + row + ">" + dest(key + "." + L) + '</div><div class="name l' + u(L) + '"' + row + ">" + p.pins[L - 1] + '</div><div class="num l"' + row + ">" + L + "</div>"
-              + '<div class="num r"' + row + ">" + R + '</div><div class="name r' + u(R) + '"' + row + ">" + p.pins[R - 1] + '</div><div class="dest r"' + row + ">" + dest(key + "." + R) + "</div>";
+        html += '<div class="dest l"' + row + ">" + dest(key + "." + L) + '</div><div class="name l' + u(L) + '"' + row + ">" + p.pins[L - 1] + (p.alt ? ' <span class="alt">fn ' + p.alt(L) + "</span>" : "") + '</div><div class="num l"' + row + ">" + L + "</div>"
+              + '<div class="num r"' + row + ">" + R + '</div><div class="name r' + u(R) + '"' + row + ">" + (p.alt ? '<span class="alt">fn ' + p.alt(R) + "</span> " : "") + p.pins[R - 1] + '</div><div class="dest r"' + row + ">" + dest(key + "." + R) + "</div>";
       }
       html += "</div>";
     }

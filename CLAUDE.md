@@ -14,11 +14,11 @@ ESP32-based WiFi modem for the Compaq Portable 486c Enhanced Options Slot (50-pi
 
 ## Project Status
 
-Phase 0: Planning / hardware acquisition. No firmware written yet.
+Phase 0b complete (2026-11-30): the 16550 on the breadboard works as COM1 on the 486c, including interrupts. Next is Phase 1 (ESP32 serial link). No firmware written yet.
 
 ## Architecture
 
-- A real 16C550 UART (5V) sits on the 50-pin Enhanced Options Slot at a standard COM port address (COM2 = 0x2F8, IRQ3)
+- A real 16C550 UART (5V) sits on the 50-pin Enhanced Options Slot at a standard COM port address (on the 486c: COM1 = 0x3F8, IRQ4, assigned by the EISA Configuration Utility; the integrated serial port holds COM2)
 - The ESP32 connects to the UART's serial side (TTL serial + modem control lines), with 3.3V-powered 74LVC parts shifting the UART's 5V outputs down
 - ESP32 firmware bridges serial to WiFi TCP connections and implements the Hayes AT command set for DOS terminal software
 - The ESP32 does not touch the bus; emulating the 16550 on the bus was considered and rejected (see PLAN.md)

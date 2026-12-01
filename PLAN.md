@@ -70,8 +70,8 @@ Directions are from the card's point of view.
 | IOR-, IOW- | 12, 11 | In | Active low, ISA timing. |
 | SLOT IOEN- | 49 | **Out** | Active low. Card tells the system it has a valid address decode. The original modem leaves it unconnected. |
 | SLOT IRQA ("IRQ") | 13 | Out | System maps it to IRQ3 or IRQ4. |
-| SLOT RST | 17 | In | Reset. Presumed active high (as ISA RESET DRV); verify. |
-| COMMCLK ("Mclock") | 21 | In | 1.8432 MHz UART clock (LTE Lite). The 486c System I/O board has a 1.8432 MHz oscillator (Y2), so the clock is likely present; verify on pin 21. |
+| SLOT RST | 17 | In | Reset, active high (as ISA RESET DRV). Idles low on the 486c (0.16 V, measured 2026-11-30). |
+| COMMCLK ("Mclock") | 21 | In | 1.8432 MHz UART clock (LTE Lite). The 486c System I/O board has a 1.8432 MHz oscillator (Y2), and pin 21 carries a running clock (2.4 V DC average, measured 2026-11-30). |
 | DMA | 28 | In | High during DMA cycles (acts as ISA AEN). Only needed for own decode. |
 | +5V | 15, 16 | — | 350 mA total (LTE Lite figure). |
 | GND | 1, 26, 27 | — | Only three grounds. Keep wiring short. |
@@ -118,7 +118,7 @@ and ground are DIP 40 and DIP 20.
 | RD- | Slot 12 (IOR-) | |
 | WR- | Slot 11 (IOW-) | |
 | RD, WR, ADS- | GND | Unused alternate-polarity strobes |
-| MR | Slot 17 (SLOT RST) | MR is active high; invert if Phase 0a shows RST is active low |
+| MR | Slot 17 (SLOT RST) | Direct. MR is active high and SLOT RST idles low (measured) |
 | XIN | Slot 21 (COMMCLK) | XOUT open. Fallback: 1.8432 MHz oscillator on the card. XIN needs a high level of at least 0.7 VCC (3.5 V); see "Clock level" below |
 | BAUDOUT- | RCLK | Also to the ESP32 for baud tracking (level shifted) |
 | INTRPT | Slot 13 via 74HCT125 | Buffer enabled by OUT2-, the PC convention |
@@ -130,11 +130,14 @@ and ground are DIP 40 and DIP 20.
 
 At 5 V the TL16C550C's XIN input needs at least 0.7 VCC (3.5 V) for a
 high and at most 0.3 VCC (1.5 V) for a low. Every other input accepts
-TTL levels (2 V / 0.8 V). The level of COMMCLK on slot pin 21 has not
-been measured, and the fallback oscillator (ECS-100AX-018, a TTL part)
-only guarantees 2.4 V.
+TTL levels (2 V / 0.8 V). COMMCLK on slot pin 21 reads 2.4 V DC on a
+multimeter (2026-11-30). For a 50% duty clock that implies a swing of
+about 0 to 4.8 V, which meets the 3.5 V requirement; this is an estimate
+from the average, not a scope measurement. Connect pin 21 straight to
+XIN. The fallback oscillator (ECS-100AX-018, a TTL part) only guarantees
+2.4 V.
 
-If the clock source does not reach 3.5 V, pass it through a spare
+If the UART misbehaves at the echo test, or the oscillator is used, pass the clock through a spare
 74HCT125 section, which takes TTL levels in and drives rail to rail:
 clock to pin 5 (2A), pin 4 (2OE-) to ground, pin 6 (2Y) to XIN.
 
@@ -150,8 +153,8 @@ clock to pin 5 (2A), pin 4 (2OE-) to ground, pin 6 (2Y) to XIN.
   has none, see "Tracing results"):**
   compare A3-A9 against 0x2F8 with pin 28 (DMA) low, using a 74HCT688
   (CD74HCT688E, DIP-20) or a GAL, and feed the result to CS2- and IOEN-.
-- **Reset inverter (only if SLOT RST is active low):** one section of an
-  SN74HCT04N. Use the HCT part, not HC, for TTL input thresholds.
+- **Reset inverter:** not needed. SLOT RST idles low on the 486c, so it
+  connects straight to MR.
 
 ### ESP32 side
 
@@ -352,7 +355,8 @@ designing the plate or choosing a pigtail length.
 Nothing connected to the slot may drive a signal in this phase.
 
 1. Establish pin numbering and verify +5V and GND with a multimeter.
-2. Configure COM2 (0x2F8, IRQ3) for the slot in the EISA Configuration Utility.
+2. Add the board to the Enhanced slot in the EISA Configuration Utility
+   (see "Configuring the slot" under Phase 0b).
 3. Attach a logic analyzer (8 channels, 24 MHz is enough) to SLOT CS-,
    IOR-, IOW-, A0-A2, RST and pin 21.
 4. In `DEBUG`, run `I 2F8`, `I 2F9`, `O 2F8 55`, and `I 3F8` as a control.
@@ -401,15 +405,29 @@ U501" results for pins 10 and 21 were rechecked at J1 and both hold.
 | 49 (SLOT IOEN-) | No continuity to anything, and open circuit to ground and +5V in resistance mode, checked at J1 | The modem leaves IOEN- unconnected, so the 486c does not need it for a COM device. The card leaves it unconnected too |
 | 14 (BUSRDY-) | No continuity to U501 (resistance to ground and +5V not measured) | The modem's bus chip never requested wait states, so it ran at the slot's normal bus timing. The card leaves pin 14 unconnected |
 
-Still to settle on the running machine (Phase 0a): SLOT RST polarity on
-pin 17 and a running clock on pin 21. The pre-decode conclusion rests on
-the modem; the analyzer capture of SLOT CS- remains the confirmation.
+### Multimeter results on the 486c (2026-11-30)
+
+Bare breakout in the slot, nothing else connected.
+
+| Slot pin | Result | Conclusion |
+|----------|--------|------------|
+| 1, 26, 27 | Continuity to ground, power off | Ground pins and pin numbering confirmed |
+| 15, 16 | Continuity to each other, power off; 5 V with power on | +5V pair confirmed |
+| 17 (SLOT RST) | 0.16 V at a DOS prompt | Idles low, so active high. Wire straight to MR. The reset pulse itself has not been captured |
+| 21 (COMMCLK) | 2.4 V DC average | A clock is running. **Oscillator not needed.** High level estimated at about 4.8 V (see "Clock level on XIN") |
+
+The analyzer capture (steps 3 to 5 above) is no longer a prerequisite
+for Phase 0b. The card connects to the slot exactly as the original
+modem did, so a wrong assumption makes the UART fail to respond rather
+than fight the bus, and the Phase 0b scratch-register test answers the
+pre-decode question. Use the analyzer only if that test fails.
 
 ---
 
 ## Phase 0b: UART on the Bus (no ESP32)
 
-**Goal:** The 486c sees a working COM2. No firmware involved.
+**Goal:** The 486c sees a working COM port on the slot. No firmware involved.
+On this machine the slot is COM1 (3F8, IRQ4); see "Configuring the slot".
 
 Wire the 16550 and the IRQ gate; leave pin 49 (IOEN-) unconnected. Leave the serial side
 unconnected except SOUT looped to SIN, CTS-/DSR-/DCD- tied low, and RI-
@@ -417,11 +435,11 @@ tied to +5V (inactive) so no input floats.
 
 Tests:
 
-1. `DEBUG`: `O 2FF 55` then `I 2FF` reads `55` (scratch register).
-   Repeat with `AA`.
-2. BIOS lists COM2 at POST (or `DEBUG` `D 40:0` shows `F8 02` in the
-   second word).
-3. A terminal program on COM2 echoes typed characters through the
+1. `DEBUG`: `O 3FF 55` then `I 3FF` reads `55` (scratch register).
+   Repeat with `AA`. `I 3FE` reads `B0`, which only the card's tie-offs
+   produce.
+2. BIOS lists the port (`DEBUG` `D 40:0 7` shows `F8 03 F8 02`).
+3. A terminal program on COM1 echoes typed characters through the
    SOUT-SIN loop. This exercises interrupts.
 
 Outcomes:
@@ -431,6 +449,57 @@ Outcomes:
 - Scratch works but no echo -> clock on XIN, or the IRQ path (OUT2- gate,
   EISA IRQ assignment).
 - Hang or POST error -> bus contention; recheck CS2- and strobes.
+
+### Configuring the slot
+
+The 486c does not select the slot until a board is added to it in the
+EISA Configuration Utility. With the breadboard fitted, the utility
+reports "A board has been detected in the Enhanced Options Slot".
+
+1. Step 2: highlight "Enhanced (Empty)", press INSERT, and choose
+   `!CPQA010.CFG`, "Compaq Enhanced Option Slot Modem Board", from the
+   System Configuration diskette. (`!CPQA000.CFG`, "Compaq Enhanced
+   Option Slot Serial Board", is the untried alternative.)
+2. Step 3: the utility assigns the board the COM port the integrated
+   serial interface does not use. On this machine "Serial (A)" is COM2,
+   so the board is COM1 (3F8, IRQ4). Swapping the two is possible and
+   has not been tried.
+3. Step 5: save.
+
+Before this was done, every read at 2F8-2FF was answered by the
+integrated serial port, which made the scratch-register test pass with
+the card not selected at all. A read of the modem status register
+(base + 6) tells the two apart: the card's tie-offs give `B0`, the
+integrated port with nothing plugged in gives `00`.
+
+### Results (2026-11-30)
+
+Breadboard with the 16550 and the 74HCT125 on the breakout, slot
+configured as above. `DEBUG` reads:
+
+| Read | Result | Shows |
+|------|--------|-------|
+| `D 40:0 7` | `F8 03 F8 02` | BIOS lists COM1 and COM2 |
+| `I 3FE` | `B0` | The card's tie-offs: the card is the one answering |
+| `I 3FA` | `01` | Reset reached the chip |
+| `I 3FD` | `60` | Transmitter empty |
+| `I 3FF` after `O 3FF 55` and `O 80 00` | `55` | Scratch register holds a value |
+
+Tests 1 and 2 pass. This confirms on the running machine that the 486c
+pre-decodes SLOT CS-, that IOEN- and BUSRDY- can stay unconnected, and
+that SLOT RST and the bus strobes work as wired.
+
+Test 3 passes too: Telemate on COM1 (`COM1=3F8,12,4`, 9600 8N1, flow
+control off) echoes typed characters through the SOUT-SIN loop. That
+confirms COMMCLK on pin 21 drives XIN directly with no buffer, and that
+the interrupt path through the 74HCT125 reaches IRQ4. **Phase 0b is
+complete.**
+
+The first attempt gave no echo because the BAUDOUT- to RCLK wire (DIP
+15 to 9) was missing, so the receiver had no clock. From `DEBUG`, a
+polled send (`O 3F8 41`, then `I 3FD`) showed `60`: sent, nothing
+received. Note that a power cycle resets the line format to 5 bits, so
+set the divisor and `O 3FB 03` again before any polled test.
 
 ---
 
