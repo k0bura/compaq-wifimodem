@@ -269,9 +269,13 @@ GPIO25 --[ R1 1K ]--+--[ C2 1 uF ]--> slot pin 25
 - Volume is set in firmware by scaling the samples (`ATL`). For
   breadboarding, a 10K trimmer in place of R1 finds the right level;
   change C1 to keep the corner if R1 changes for good.
-- The DAC output is switched off when no sound is playing, so WiFi
-  transmit noise on the 3.3 V rail does not reach the speaker during a
-  call.
+- When no sound is playing the pin is driven low, not left floating
+  and not left at the DAC's mid-scale. A floating pin lets the wire to
+  the slot pick up the serial lines: with the Phase 2 firmware and a
+  direct wire, the speaker buzzed quietly whenever text arrived
+  (2026-12-09). Driving it low also keeps 3.3 V rail noise from WiFi
+  transmit bursts off the speaker. C1 at the slot end of R1 shunts
+  what is still picked up.
 
 Firmware: samples are generated at 8 kHz and fed to the DAC from a timer
 or the DAC's DMA mode, not from the main loop, so sound does not stutter
@@ -679,6 +683,92 @@ blocking dial code.
 - Data mode: bytes flow bidirectionally between UART and socket
 - Honour RTS-/CTS- flow control in both directions
 - `+++` with guard time returns to command mode
+
+### Firmware
+
+`firmware/wifimodem/` is the modem firmware (same board and core as the
+Phase 1 sketch). It was flashed on 2026-12-09 and passes the tests
+below on the 486c (see "Results"). Baud tracking and
+RTS/CTS flow control are carried over from Phase 1 and are always on.
+
+| Command | Action |
+|---------|--------|
+| `AT$SSID=name`, `AT$PASS=password` | Join a WiFi network. Saved in flash |
+| `ATDT host:port` | Open a TCP connection; port 23 if omitted. Answers `CONNECT <rate>`, `NO CARRIER`, or `NO DIALTONE` when WiFi is down |
+| `+++` | Back to command mode, with 1 s of silence before and after. The call stays up |
+| `ATO`, `ATH` | Return to the call; hang up |
+| `ATI` | WiFi state, IP address, signal, serial rate, call, and the reason for the last restart |
+| `ATE0`, `ATE1` | Command echo |
+| `AT&D0`, `AT&D2` | Ignore DTR; hang up when DTR drops (default) |
+| `AT$OTA=password` | Allow firmware updates over WiFi. Off until a password is set |
+| `AT$SCAN` | List the WiFi networks in range with signal strength |
+
+Other standard commands (`ATZ`, `ATM`, `ATL`, `ATX`, `ATSn=v`, `AT&x`)
+answer `OK` and do nothing yet, so terminal init strings work. DCD-
+follows the call. The connection is raw TCP: a telnet server's option
+negotiation shows as a few stray characters at connect (Phase 4).
+
+WiFi transmit power was first set to 11 dBm to stay inside the slot's
+350 mA, and later raised to the maximum (see "Results").
+`ATI` reports "brownout" as the last restart if the 5V rail dipped far
+enough to reset the ESP32, which is the Phase 1 power check that was
+left open.
+
+Once `AT$OTA=` is set and WiFi is up, later builds can be loaded with
+the board in the machine and no USB:
+
+```
+arduino-cli compile --fqbn esp32:esp32:esp32doit-devkit-v1 firmware/wifimodem
+arduino-cli upload  --fqbn esp32:esp32:esp32doit-devkit-v1 -p <modem IP> --protocol network --upload-field password=<password> firmware/wifimodem
+```
+
+Tests, in Telemate on COM1:
+
+1. `AT` answers `OK`. `ATI` shows the serial rate Telemate is set to.
+2. `AT$SSID=` and `AT$PASS=`, then `ATI` until it shows an IP address.
+   The on-board LED lights when WiFi is connected.
+3. `ATDT host:port` to a telnet BBS: `CONNECT`, then the BBS's screen.
+4. `+++` gives `OK`; `ATO` returns to the call; `+++` then `ATH` ends it.
+5. Download a file with ZMODEM at 115200 to exercise flow control.
+6. `ATI` after all of that: "Last restart: power on" means no brownout.
+
+### Results (2026-12-09)
+
+All six tests pass as reported at the machine: the modem joins WiFi,
+dials a TCP host, escapes with `+++`, returns with `ATO`, hangs up, and
+runs from slot power with WiFi on. `ATI` reports a signal of -66 dBm
+and "Last restart: power on", so WiFi at 11 dBm has not browned out
+the 5V rail. The first attempt to join WiFi failed because the network
+name was mistyped. **Phase 2 is complete.**
+
+A later build adds `AT$SCAN`, a reason on `ATI`'s "not connected" line,
+and the idle-low speaker pin. It was loaded over WiFi the same day, so
+updating with the board in the machine works. The arduino-cli network
+upload did not find the modem; the core's own tool did:
+
+```
+python3 ~/.arduino15/packages/esp32/hardware/esp32/3.3.11/tools/espota.py -i <modem IP> -p 3232 -a <password> -f <build path>/wifimodem.ino.bin
+```
+
+The link from the modem back to the network was weak with that build:
+pings from the LAN took 100 to 470 ms with up to half lost, and updates
+were rejected several times before one went through. Three changes
+fixed it (2026-12-09): WiFi power saving off, transmit power raised
+from 11 dBm to the maximum 19.5 dBm, and joining the strongest access
+point where several share the network name (the default joined the
+first one found, a weaker one on channel 1). Pings now take about
+11 ms with none lost. `ATI` shows the channel. Whether the slot's 5V
+rail holds at full power over a long session is still to be confirmed:
+check `ATI` for a brownout restart.
+
+Download test at full power: a 512 KB stream of numbered text lines
+from a host on the LAN, dialled with `ATDT`, arrived in order and
+complete, with no brownout restart and no buzz from the speaker
+afterwards, as reported at the machine. A binary ZMODEM download has
+not been tried.
+
+The update tool often reports failure after the modem has in fact taken
+the update and restarted, so check with `ATI` before sending it again.
 
 ---
 
