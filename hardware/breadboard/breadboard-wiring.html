@@ -70,6 +70,7 @@ figcaption{color:var(--muted);font-size:13.5px;max-width:72ch}
 .tag.done{background:color-mix(in srgb, var(--c) 20%, transparent);border-color:var(--c)}
 .tag.done::after{content:" ✓"}
 .t-bus{--c:var(--bus)} .t-pwr{--c:var(--pwr)} .t-gnd{--c:var(--gnd)} .t-v33{--c:var(--v33)} .t-ic{--c:var(--ic)} .t-esp{--c:var(--esp)}
+.multi{font-family:var(--font-mono);font-size:11px;font-weight:600;color:var(--ink);border:1px dashed var(--muted);border-radius:3px;padding:0 4px;white-space:nowrap}
 .open{font-family:var(--font-mono);font-size:11px;color:var(--muted);opacity:.65}
 
 /* pin maps */
@@ -195,7 +196,7 @@ button:focus-visible{outline:2px solid var(--bus);outline-offset:2px}
     <h2>Pin maps</h2>
     <div class="legend">
       <span>Each pin shows where its wire goes:</span>
-      <span class="tag t-bus">Slot pin</span><span class="tag t-ic">another chip</span><span class="tag t-pwr">+5V</span><span class="tag t-gnd">GND</span><span class="tag t-v33">3V3</span><span class="tag t-esp">ESP32</span><span class="open">open = no wire</span>
+      <span class="tag t-bus">Slot pin</span><span class="tag t-ic">another chip</span><span class="tag t-pwr">+5V</span><span class="tag t-gnd">GND</span><span class="tag t-v33">3V3</span><span class="tag t-esp">ESP32</span><span class="open">open = no wire</span><span class="multi">2 wires</span><span>= that pin takes one wire to each tag after it</span>
       <span>U1 numbers everywhere on this page are adapter DIP legs, not FN chip pins.</span>
     </div>
     <div class="maps" id="maps"></div>
@@ -271,7 +272,7 @@ const W = [
   ["i3","both","irq","U2.3","J.13","Floats until software sets OUT2."],
   ["t1","both","tie","U1.12","+5V"],["t2","both","tie","U1.13","+5V"],
   ["t3","both","tie","U1.19","GND"],["t4","both","tie","U1.22","GND"],["t5","both","tie","U1.25","GND"],
-  ["t6","both","tie","U1.15","U1.9","Transmit clock feeds the receiver. Without this wire nothing is ever received."],
+  ["t6","both","tie","U1.15","U1.9","Transmit clock feeds the receiver. Without this wire nothing is ever received. Already on the board from Phase 0b; it stays in Phase 1."],
   ["t7","both","tie","U1.37","GND","Modem always ready."],
   ["t8","both","tie","U2.5","GND"],["t9","both","tie","U2.9","GND"],["t10","both","tie","U2.12","GND"],
   ["t11","both","tie","U2.4","+5V"],["t12","both","tie","U2.10","+5V"],["t13","both","tie","U2.13","+5V"],
@@ -287,7 +288,7 @@ const W = [
   ["e9","1","p1pwr","U3.19","GND","Always enabled."],
   ["e10","1","p1pwr","U3.6","GND"],["e11","1","p1pwr","U3.7","GND"],["e12","1","p1pwr","U3.8","GND"],["e13","1","p1pwr","U3.9","GND"],
   ["n1","1","p1dn","U1.11","U3.2"],["n2","1","p1dn","U1.32","U3.3"],["n3","1","p1dn","U1.33","U3.4"],
-  ["n4","1","p1dn","U1.15","U3.5","In addition to the RCLK link. Can wait until baud tracking."],
+  ["n4","1","p1dn","U1.15","U3.5","A second wire on U1 pin 15, in addition to the one to pin 9. It carries the baud clock to the ESP32. Can wait until baud tracking."],
   ["n5","1","p1dn","U3.18","ESP.RX2"],["n6","1","p1dn","U3.17","ESP.D19"],["n7","1","p1dn","U3.16","ESP.D34"],["n8","1","p1dn","U3.15","ESP.D35"],
   ["u1","1","p1up","ESP.TX2","U1.10"],["u2","1","p1up","ESP.D18","U1.36"],["u3","1","p1up","ESP.D27","U1.38","Moved from D25 on 2026-12-01 to free the DAC pin for speaker audio."],["u4","1","p1up","ESP.D26","U1.39"],
   ["s1","1","p1up","ESP.D25","J.25","Not a plain wire. D25 to a 1K resistor, then a 1 uF film or ceramic capacitor in series to slot pin 25, with 47 nF from the resistor-capacitor junction to GND. Slot pin 25 as a speaker input is not yet verified on the 486c; see the speaker path test in PLAN.md, Phase 1."]
@@ -330,7 +331,7 @@ function renderMaps(){
     (idx[it.a] = idx[it.a] || []).push({other:it.b, id:it.id});
     (idx[it.b] = idx[it.b] || []).push({other:it.a, id:it.id});
   }
-  const dest = key => (idx[key] || []).map(c => tag(c.other, state.done.has(c.id))).join("") || '<span class="open">open</span>';
+  const dest = key => { const c = idx[key] || []; if (!c.length) return '<span class="open">open</span>'; return (c.length > 1 ? '<span class="multi">' + c.length + " wires</span>" : "") + c.map(x => tag(x.other, state.done.has(x.id))).join(""); };
   let html = "";
   for (const [key, p] of Object.entries(PARTS)) {
     if (p.phase === "1" && state.phase !== "1") continue;

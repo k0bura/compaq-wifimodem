@@ -73,7 +73,7 @@ Directions are from the card's point of view.
 | SLOT RST | 17 | In | Reset, active high (as ISA RESET DRV). Idles low on the 486c (0.16 V, measured 2026-11-30). |
 | COMMCLK ("Mclock") | 21 | In | 1.8432 MHz UART clock (LTE Lite). The 486c System I/O board has a 1.8432 MHz oscillator (Y2), and pin 21 carries a running clock (2.4 V DC average, measured 2026-11-30). |
 | DMA | 28 | In | High during DMA cycles (acts as ISA AEN). Only needed for own decode. |
-| MSPKDRV ("SPKDRV") | 25 | Out | Audio to the system speaker, 5 V RMS max into 10K (LTE Lite). Carries the dial and connect sounds; see "Speaker audio". Not yet verified on the 486c. |
+| MSPKDRV ("SPKDRV") | 25 | Out | Audio to the system speaker, 5 V RMS max into 10K (LTE Lite). Carries the dial and connect sounds; see "Speaker audio". Confirmed to reach the 486c's speaker (2026-12-09). |
 | +5V | 15, 16 | — | 350 mA total (LTE Lite figure). |
 | GND | 1, 26, 27 | — | Only three grounds. Keep wiring short. |
 
@@ -240,10 +240,11 @@ original modem did for dial and handshake sounds. The card uses it for
 the same purpose: dial tone, tone dialling, ringback, busy tone and a
 handshake sound (see "Dialling sequence" in Phase 3).
 
-**Not yet verified on the 486c.** The only description of pin 25 is the
-LTE Lite guide's: an input to the system, 5 V RMS maximum into 10K.
-Whether the 486c routes it to its speaker, and at what volume, is
-unknown until the Phase 1 test.
+**Confirmed on the 486c (2026-12-09):** a 1 kHz tone from DAC1 into
+pin 25 plays through the system speaker and gets louder with each
+amplitude step (see "Speaker path results" in Phase 1). The electrical
+figures are still only the LTE Lite guide's: an input to the system,
+5 V RMS maximum into 10K.
 
 Source: ESP32 DAC1 on GPIO25. The DAC is 8-bit and swings 0 to 3.3 V,
 about 1.1 V RMS for a full-scale sine, well inside the 5 V RMS limit.
@@ -562,10 +563,64 @@ set the divisor and `O 3FB 03` again before any polled test.
 - Remove the loop; connect SOUT/SIN/RTS-/CTS- through the level shifter.
 - Firmware: UART echo at a fixed rate (e.g. 9600 8N1), hardware flow control on.
 - Then add baud tracking from BAUDOUT- and test at 2400, 19200, 57600, 115200.
+
+### Test firmware
+
+`firmware/phase1-echo/` is an Arduino sketch for the dev board (FQBN
+`esp32:esp32:esp32doit-devkit-v1`, arduino-esp32 core 3.3.11). It
+runs on the breadboard in the 486c (results below). It echoes at 9600 8N1
+with RTS/CTS flow control, holds DCD- and RI- inactive, and toggles the
+on-board LED on every byte received. Three keys in the DOS terminal run
+the other checks, since USB must stay unplugged in the machine:
+
+| Key | Action |
+|-----|--------|
+| Ctrl-R | Status report: UART rate, the rate measured on BAUDOUT-, DTR state, bytes received |
+| Ctrl-B | Baud tracking on or off. Off at power-up |
+| Ctrl-T | 1 kHz tone on GPIO25 for one second. Each press is one step louder: 1/8, 1/4, 1/2, full |
+
+Flash it with the board out of the breadboard, or at least with the
+Compaq off and the VIN wire removed:
+
+```
+arduino-cli compile --fqbn esp32:esp32:esp32doit-devkit-v1 firmware/phase1-echo
+arduino-cli upload  --fqbn esp32:esp32:esp32doit-devkit-v1 -p /dev/ttyUSB0 firmware/phase1-echo
+```
+
+Test order, in Telemate on COM1:
+
+1. 9600 8N1, flow control off: typed characters echo. If nothing
+   echoes and the LED toggles, the ESP32 is receiving and is held off by
+   RTS-; check that the terminal raises RTS, and the RTS-/CTS- wires.
+   If the LED does not toggle, check SOUT through the level shifter.
+2. Ctrl-R: the report should show BAUDOUT- at 153600 Hz = 9600 baud.
+3. Turn RTS/CTS flow control on in Telemate and send a large text file;
+   the echo should come back complete.
+4. Ctrl-B, then change the terminal to 2400, 19200, 57600 and 115200.
+   Echo should follow within about a quarter of a second at each rate.
+5. Ctrl-T for the speaker path test below, once the R1/C1/C2 network is
+   fitted.
 - Run from slot power and check the 5V rail under WiFi load.
 - Fit the external antenna (U.FL pigtail to RP-SMA) from this phase on,
   so WiFi range and TX power are tested as they will be used. Compare
   signal strength with the case closed.
+
+### Results (2026-12-09)
+
+Phase 1 wiring on the breadboard, test firmware flashed, 486DX-33
+fitted. The 486c boots with the ESP32 on the serial side, and all five
+tests pass as reported at the machine: echo at 9600, the Ctrl-R report,
+a large ASCII upload with RTS/CTS on, baud tracking at the other rates,
+and the speaker tone. The report text and byte counts were not written
+down. **The serial link part of Phase 1 is complete.**
+
+Not yet done, and carried into Phase 2: the 5V rail under WiFi load
+(the test firmware does not turn WiFi on) and the external antenna.
+
+A no-POST fault during this phase was a failed CPU, not the card: an
+Am5x86-133ADZ that had been running straight from the 5 V socket. The
+machine fails the same way with the slot empty, and starts with a
+486DX-33 fitted. See `reports/Compaq 486c native CPU voltage.md`.
 
 Speaker path test (settles whether pin 25 works on the 486c before the
 card PCB is designed):
@@ -588,6 +643,16 @@ terminal.
 
 If pin 25 is silent on the 486c, the fallback is a small speaker or
 piezo on the card driven from the same filter through a transistor.
+
+#### Speaker path results (2026-12-09)
+
+Ctrl-T in the test firmware, with GPIO25 wired straight to slot pin 25
+(no capacitor, and the R1/C1/C2 network not yet fitted): the tone is audible through the
+Compaq's speaker and its volume rises with each of the four levels.
+**Pin 25 works as the speaker input on the 486c; the on-card speaker
+fallback is not needed.** Still to record: the DC level and resistance
+on pin 25 (steps 1 and 2), the lowest audible level, and whether the
+machine's volume control affects it.
 
 Quick win: flashing an existing ESP32 WiFi modem firmware such as Zimodem
 at this point gives a working modem and validates the hardware, before
@@ -717,7 +782,7 @@ handles ISA cycles with wait states (as PicoGUS and PicoMEM do).
 6. **Signal integrity** — three ground pins and a fine-pitch connector; keep bus wiring short
 7. **Phone line in the display jack** — an RJ12 in a phone-jack opening invites it; ring voltage would destroy the card
 8. **Rear opening not yet measured** — the plate, connector positions and pigtail length all depend on it
-9. **MSPKDRV unverified on the 486c** — the pin's function and level come from the LTE Lite guide; the Phase 1 speaker test settles it, with an on-card speaker as the fallback
+9. **MSPKDRV level on the 486c** — the pin is confirmed to drive the speaker (2026-12-09), but its input level and DC bias are not yet measured; fit the coupling capacitor before leaving it connected
 
 ## Shopping List
 
