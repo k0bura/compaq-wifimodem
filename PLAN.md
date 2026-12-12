@@ -237,7 +237,7 @@ Early phases can skip this and use a fixed rate on both sides.
 
 Slot pin 25 lets the card play audio through the system speaker, as the
 original modem did for dial and handshake sounds. The card uses it for
-the same purpose: dial tone, tone dialling, ringback, busy tone and a
+the same purpose: dial tone, tone dialling, ringback and a
 handshake sound (see "Dialling sequence" in Phase 3).
 
 **Confirmed on the 486c (2026-12-09):** a 1 kHz tone from DAC1 into
@@ -277,13 +277,29 @@ GPIO25 --[ R1 1K ]--+--[ C2 1 uF ]--> slot pin 25
   transmit bursts off the speaker. C1 at the slot end of R1 shunts
   what is still picked up.
 
-Firmware: samples are generated at 8 kHz and fed to the DAC from a timer
-or the DAC's DMA mode, not from the main loop, so sound does not stutter
-while the TCP connection is being opened. The call-progress tones are
-synthesised (dial tone 350 + 440 Hz, ringback 440 + 480 Hz, busy 480 +
-620 Hz, the standard DTMF pairs). The handshake sound is either
-synthesised (answer tone, then filtered noise) or an 8 kHz 8-bit
-recording in flash, about 8 KB per second.
+Firmware (`firmware/wifimodem/sound.h`): the DAC runs at 32 kHz in its
+DMA mode, fed by its own task, so sound does not stutter while the TCP
+connection is being opened. 32 kHz is used because the DAC driver's
+default clock cannot go below 19.6 kHz; it also puts the output steps
+above hearing, which matters while R1 and C1 are not fitted. The
+call-progress tones are synthesised (dial tone 350 + 440 Hz, ringback
+440 + 480 Hz, the standard DTMF pairs). The
+handshake is a recording held in flash at 8 kHz, 8 bits (71 KB for
+8.8 s) and interpolated up to 32 kHz. The DAC is powered only during a
+call attempt, and the output moves between 0 V and mid-scale along a
+40 ms ramp so that switching it is not heard as a thump.
+
+The recording is `sounds/0015.WAV` (the 9600 bps connect sound) from
+[mecparts/RetroWiFiModem](https://github.com/mecparts/RetroWiFiModem),
+converted by `firmware/tools/wav2header.py` into
+`firmware/wifimodem/handshake.h`. That project is under GPL-3.0, so
+this one file is not covered by this repository's public-domain
+dedication. To use a different recording, run the script on it and
+rebuild.
+
+Breadboard state (2026-12-11): a 100 nF capacitor in series, with R1
+and C1 not fitted. Into 10K that passes sound above about 160 Hz, which
+covers every sound the modem makes.
 
 ### Rear panel: antenna and status display
 
@@ -783,14 +799,16 @@ Minimum commands:
 - `ATDThost:port` -> open TCP connection (`CONNECT <rate>`, `NO CARRIER`, `BUSY`)
 - `ATH` -> hang up (close connection)
 - `ATO` -> return to data mode
-- `ATS0=1` -> auto-answer (listen mode)
 - `+++` -> escape to command mode
 - WiFi setup commands (SSID/password)
 
 Modem control lines:
 - DCD- follows connection state
 - DTR- drop hangs up
-- RI- pulses on an incoming connection
+
+Incoming calls are out of scope (decided 2026-12-11): there is no
+auto-answer and RI- stays inactive. `ATS0` is stored and has no effect,
+and `ATA` answers `NO CARRIER`.
 
 ### Dialling sequence
 
@@ -803,28 +821,114 @@ plays the matching sounds through the system speaker.
 | Off hook, wait for dial tone | Dial tone | 2 s | S6 |
 | Dial | One DTMF pair per character of the dial string, at most 11 | 95 ms on, 95 ms off each | S11 |
 | Comma in the dial string | Silence | 2 s | S8 |
-| Ringing | Ringback, until the TCP connection opens or fails | At least one ring | — |
-| Answer | Handshake sound | About 4 s | Spare register, number to be chosen |
+| Ringing | Ringback, until the host name has been looked up | At least one ring | — |
+| Answer | Recorded handshake | 8.8 s, the whole recording | S51 (seconds to play; 0 = all of it) |
 | Connected | Speaker off, DCD- asserted, `CONNECT <rate>` sent | | |
 
-- The TCP connection is opened in the background when `ATD` arrives, so
-  the sequence adds no time beyond its own length.
+- The host name is looked up in the background when `ATD` arrives. The
+  TCP connection is opened half a second before the handshake sound
+  ends, not earlier. A BBS starts talking the moment it is connected,
+  and many give the terminal only a few seconds to answer their "do
+  you do ANSI?" query (`ESC[6n`). The first version connected at `ATD`
+  and played the handshake afterwards; 20forbeers.com:1337 (Mystic)
+  then gave up on the terminal and showed no colour and wrong
+  characters (2026-12-11).
 - **The timing does not depend on the speaker.** `ATM0` silences the
-  sounds and leaves every delay in place. A separate register setting
-  skips the sequence and connects at once, for scripts that want speed.
-- Failure: connection refused plays a busy tone and returns `BUSY`; no
-  reply within S7 seconds (default 50) returns `NO ANSWER`; WiFi not
-  associated returns `NO DIALTONE` with no dial tone played.
+  sounds and leaves every delay in place. `ATS50=1` skips the sequence
+  and connects at once, for scripts that want speed.
+- Failure: a host name that does not resolve returns `NO ANSWER` after
+  the first ring; a connection that is refused or times out (S7
+  seconds, default 50) returns `NO CARRIER` after the handshake sound,
+  as a failed handshake would; WiFi not associated returns
+  `NO DIALTONE` with no dial tone played. Because the connection is
+  opened late, there is no busy tone. `BUSY` is returned only with
+  `ATS50=1`, for a refused connection.
+- The dialled "digits" are the first 11 characters of the host name:
+  digits as themselves, letters as on a telephone keypad, a dot as `*`
+  and a colon as `#`.
+- The first ring always plays to its end.
 - Any character from the PC during the sequence cancels the call with
   `NO CARRIER`, as on a Hayes modem. Terminal programs rely on this for
   their "abort dial" key.
 - `ATM0` speaker off, `ATM1` on until connected (default), `ATM2` and
   `ATM3` accepted and treated as `ATM1`. `ATL0`-`ATL3` set the volume.
 - `ATDP` (pulse dial) plays clicks instead of DTMF pairs.
-- An incoming connection with auto-answer plays the handshake sound
-  before `CONNECT`.
 - Nothing plays in data mode, so file transfers (ZMODEM and the rest)
   are unaffected.
+
+### Firmware
+
+`firmware/wifimodem/` now holds the Phase 3 firmware. Beyond Phase 2 it
+adds:
+
+| Command | Effect |
+|---------|--------|
+| `ATDT host:port` | Dial with the full sequence above |
+| `ATDP host:port` | The same with pulse-dial clicks |
+| `ATDL`, `A/` | Redial; repeat the last command line |
+| `ATM0`, `ATM1` | Speaker off; on until connected |
+| `ATL0`-`ATL3` | Volume: 1/8, 1/4, 1/2 (default), full |
+| `ATQ`, `ATV`, `ATX` | Quiet; numeric result codes; `ATX0` gives a bare `CONNECT` |
+| `ATSn=v`, `ATSn?` | S registers 0 to 63. In use: S2, S6, S7, S8, S11, S12, S50, S51 |
+| `AT&W`, `ATZ`, `AT&F` | Save settings; reload them; factory settings |
+| `AT&V` | Show settings |
+| `ATS52=0` | Raw TCP. The default, `ATS52=1`, speaks Telnet |
+| `AT$PB=5551212,host:port` | Phone book entry: dialling 555-1212 calls the host |
+| `AT$PB=5551212,` | Remove the entry |
+| `AT$PB?` | List the phone book |
+| `AT$HELP` | List the commands |
+
+Phone book (added 2026-12-11): a dial string made only of digits,
+dashes, brackets, spaces and commas is looked up by its digits, so a
+DOS dialling directory can hold telephone numbers. A number that is
+not listed is dialled as typed and ends in `NO ANSWER`. The dial tones
+are those of the number typed. The book is one string in flash, up to
+3,500 bytes. Compiled; not yet run on the modem.
+
+Telnet (added 2026-12-11, after a BBS showed stray characters and no
+colour): the modem answers the far end's option commands itself and
+passes only data to the PC. It reports the terminal type `ANSI` and a
+screen of 80 by 24, agrees to binary mode in both directions, lets the
+far end echo, and doubles any byte 255 the PC sends. Checked on Linux
+against a sample negotiation, including one split across two reads;
+not yet run on the modem.
+
+Settings changed by commands last until power-off unless saved with
+`AT&W`. The WiFi name, password and update password are saved at once,
+as before.
+
+Checked off the hardware (2026-12-11): the firmware compiles
+(1,063,115 bytes, 81% of the program space), and the sound generator,
+built for Linux with the DAC and FreeRTOS calls replaced by stand-ins,
+produces the right output: dial tone at 350 and 440 Hz only, the tone
+pair for "5" at 770 and 1336 Hz only, silence at exactly mid-scale,
+the recording reproduced to within one step, and the ramps at each end.
+The dial state machine, the result codes and the saved settings have
+not been run anywhere yet.
+
+Results on the 486c (2026-12-11): the first build's dial sequence and
+sounds were reported as working, with no detail on individual tests.
+With the late connection and Telnet, 20forbeers.com:1337 shows its
+colours and characters correctly. Not reported back: the phone book,
+`AT$HELP`, saved settings, and tests 5 to 10 below. One open report:
+dialling a host worked only with a space after `ATDT`; no cause was
+found in the code and it has not been retested.
+
+Tests on the 486c:
+
+1. `ATI` reports "phase 3" and the speaker setting.
+2. `ATDT` to a working host: dial tone (2 s), tones, one ring, the
+   handshake, then `CONNECT`. About 16 s in all. No sound after
+   `CONNECT`, and no buzz when idle afterwards.
+3. `ATM0`, dial again: silent, same delay.
+4. Press a key during the sequence: sound stops, `NO CARRIER`.
+5. Dial a port nothing listens on: full sequence, then `NO CARRIER`.
+6. Dial a name that does not exist: `NO ANSWER`.
+7. `ATL0` to `ATL3`: volume steps. Note the setting that suits.
+8. `ATS50=1`: connects at once, no sound.
+9. `ATL1&W`, power cycle, `AT&V`: the setting survived.
+10. Dial from Telix's or Procomm's dialling directory, including its
+    abort key and redial.
 
 ---
 
@@ -835,12 +939,8 @@ plays the matching sounds through the system speaker.
   the RJ12 display jack
 - External OLED status display: I2C driver, status screen, and firmware
   that tolerates the display being absent or unplugged while running
-- Telnet option negotiation, phonebook of host aliases
 - Speaker audio network (R1, C1, C2) on the card PCB, with the values
   settled on the breadboard
-- A recorded handshake in place of the synthesised one, if the
-  synthesised one is not convincing. The original card was a 9600 bps
-  modem, so a V.32 handshake is the matching sound
 
 ---
 

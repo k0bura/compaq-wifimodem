@@ -1,19 +1,31 @@
-// Compaq WiFi modem firmware, Phase 2: WiFi bridge.
+// Compaq WiFi modem firmware, Phase 3: Hayes command set, dial sounds
+// and dial timing.
 //
 // The ESP32 sits on the serial side of the 16550 and behaves as a
 // Hayes-style modem whose "phone line" is a TCP connection:
 //
 //   AT$SSID=name   AT$PASS=password   join a WiFi network (saved)
-//   ATDT host:port                    open a TCP connection (port 23 if omitted)
-//   +++ (with 1 s of silence each side) back to command mode, call kept
+//   ATDT host:port                    dial a TCP host (port 23 if omitted)
+//   ATDP host:port                    the same, with pulse-dial clicks
+//   ATDL                              redial        A/  repeat last command
+//   +++ (with a pause each side)      back to command mode, call kept
 //   ATO  return to the call           ATH  hang up
-//   ATI  status                       ATE0/ATE1  command echo
+//   ATI  status                       AT&V show settings
+//   ATE  echo   ATQ  quiet   ATV  words or numbers   ATX  result detail
+//   ATM0 speaker off, ATM1 on         ATL0 to ATL3 volume
+//   ATSn=v  ATSn?                     S registers (see defaultSettings)
+//   AT&W save settings   ATZ reload them   AT&F factory settings
+//   ATS52=0                           raw TCP instead of Telnet
 //   AT$OTA=password                   allow firmware updates over WiFi
 //   AT$SCAN                           list the WiFi networks in range
+//   AT$HELP                           list the commands
+//   AT$PB=5551212,host:port           phone book: dialling 555-1212 calls the host
+//   AT$PB=5551212,                    remove the entry        AT$PB?  list
 //
-// Other standard commands (ATZ, ATM, ATL, ATX, ATSn=v, AT&x) are
-// accepted and answered with OK so terminal init strings work. Dial
-// sounds, dial timing and the full command set are Phase 3.
+// Dialling takes as long as it did on a real modem: dial tone, the
+// digits, ringing, then a recorded handshake, and only then CONNECT.
+// The timing is the same with the speaker off (ATM0). ATS50=1 skips the
+// whole sequence. Any key pressed while dialling cancels the call.
 //
 // Pins follow the GPIO table in PLAN.md ("ESP32 side").
 // Board: DOIT ESP32 DEVKIT V1 (esp32:esp32:esp32doit-devkit-v1),
@@ -26,6 +38,10 @@
 #include "driver/pulse_cnt.h"
 #include "esp_timer.h"
 #include "esp_system.h"
+#include <vector>
+#include "sound.h"
+#include "handshake.h"
+#include "dialtypes.h"
 
 // UART side of the 16550. The modem-control lines are active low.
 const int PIN_RX = 16;       // from SOUT, through the 74LVC245A
@@ -37,10 +53,7 @@ const int PIN_DCD_OUT = 27;  // to DCD-
 const int PIN_RI_OUT = 26;   // to RI-
 const int PIN_BAUDOUT = 35;  // from BAUDOUT-, through the 74LVC245A
 const int PIN_LED = 2;       // on-board LED: lit while WiFi is connected
-// Speaker output (DAC1). Sounds come in Phase 3; until then the pin is
-// driven low, because a floating pin lets the wire to the slot pick up
-// the serial lines and the speaker buzzes with every character.
-const int PIN_SPEAKER = 25;
+// The speaker output is GPIO25 (DAC1); see sound.h.
 
 const uint32_t DEFAULT_BAUD = 9600;
 
@@ -58,8 +71,7 @@ const wifi_power_t WIFI_TX_POWER = WIFI_POWER_19_5dBm;
 const char *const HOSTNAME = "compaq-modem";
 
 const uint16_t DEFAULT_PORT = 23;
-const uint32_t CONNECT_TIMEOUT_MS = 15000;
-const uint32_t ESCAPE_GUARD_MS = 1000;
+const uint32_t CONNECT_LEAD_MS = 500;  // connection opens this long before CONNECT
 const size_t MAX_COMMAND_LEN = 128;
 
 HardwareSerial &pc = Serial2;
@@ -86,12 +98,100 @@ volatile int wifiFailReason = 0;  // why the last connection attempt ended
 bool dataMode = false;        // true: bytes go to the call, false: AT commands
 bool online = false;          // a call exists (in data mode or escaped from it)
 String callTarget;
-bool echo = true;
-int dtrMode = 2;              // AT&D: 0 ignore DTR, 2 hang up when it drops
 bool lastDtr = false;
 String commandLine;
+String lastCommand;           // for A/
+String lastDial;              // for ATDL
+bool lastDialPulse = false;
 
-// +++ escape detection.
+// Settings that AT&W saves. S registers follow Hayes where one exists:
+//   S2  escape character (43 is +; above 127 turns the escape off)
+//   S6  seconds of dial tone before dialling
+//   S7  seconds to wait for the far end before NO ANSWER
+//   S8  seconds a comma in the dial string pauses for
+//   S11 length of each dialled tone, and of the gap after it, in ms
+//   S12 pause needed each side of +++, in 1/50 s
+//   S50 1 skips the dial sequence and connects at once
+//   S51 seconds of handshake sound to play, 0 for the whole recording
+//   S52 1 speaks the Telnet protocol to the far end, 0 passes bytes as is
+// The others are stored and have no effect.
+const int NUM_SREG = 64;
+struct Settings {
+  uint8_t version;
+  uint8_t echo;      // ATE
+  uint8_t quiet;     // ATQ
+  uint8_t verbose;   // ATV
+  uint8_t speaker;   // ATM: 0 off, anything else on until connected
+  uint8_t volume;    // ATL: 0 to 3
+  uint8_t xLevel;    // ATX: 0 gives a bare CONNECT
+  uint8_t dtrMode;   // AT&D: 0 ignore DTR, 2 hang up when it drops
+  uint8_t sreg[NUM_SREG];
+};
+const uint8_t SETTINGS_VERSION = 2;
+Settings cfg;
+
+Settings defaultSettings() {
+  Settings d = {};
+  d.version = SETTINGS_VERSION;
+  d.echo = 1;
+  d.verbose = 1;
+  d.speaker = 1;
+  d.volume = 2;
+  d.xLevel = 4;
+  d.dtrMode = 2;
+  d.sreg[2] = 43;
+  d.sreg[3] = 13;
+  d.sreg[4] = 10;
+  d.sreg[5] = 8;
+  d.sreg[6] = 2;
+  d.sreg[7] = 50;
+  d.sreg[8] = 2;
+  d.sreg[10] = 14;
+  d.sreg[11] = 95;
+  d.sreg[12] = 50;
+  d.sreg[52] = 1;
+  return d;
+}
+
+void loadSettings() {
+  Settings saved;
+  if (prefs.getBytes("cfg", &saved, sizeof(saved)) == sizeof(saved) &&
+      saved.version == SETTINGS_VERSION) {
+    cfg = saved;
+  } else {
+    cfg = defaultSettings();
+  }
+}
+
+// Dialling. The TCP connection is opened by its own task while the
+// main loop plays the dial sequence.
+SemaphoreHandle_t connectLock;
+volatile ConnectResult connectResult = CR_NONE;
+volatile bool connectGo = false;      // the connect task may open the connection
+volatile uint32_t connectGeneration = 0;  // changes when a call attempt is abandoned
+WiFiClient pendingClient;
+
+DialPhase dialPhase = DP_NONE;
+std::vector<Step> steps;
+size_t stepIndex = 0;
+uint32_t phaseStartMs = 0;   // start of the current step, ring or handshake
+uint32_t dialStartMs = 0;
+uint32_t handshakeMs = 0;
+bool ringOn = false;
+int ringsDone = 0;
+bool speakerOn = false;      // the DAC is running for this call attempt
+String dialTarget;
+
+// Telnet state for the current call.
+enum TelnetState { TS_DATA, TS_IAC, TS_OPTION, TS_SUB, TS_SUB_IAC };
+TelnetState telnetState = TS_DATA;
+uint8_t telnetVerb = 0;       // WILL, WONT, DO or DONT awaiting its option
+uint8_t telnetSub[8];         // start of the subnegotiation being read
+size_t telnetSubLen = 0;
+bool telnetRxBinary = false;  // the far end sends 8-bit data unaltered
+bool lastRxWasCr = false;
+
+// Escape (+++) detection.
 int plusCount = 0;
 uint32_t lastRxMs = 0;
 
@@ -209,8 +309,9 @@ void serviceOta() {
     ArduinoOTA.setHostname(HOSTNAME);
     ArduinoOTA.setPassword(otaPass.c_str());
     ArduinoOTA.onStart([]() {
-      tcp.stop();
-      digitalWrite(PIN_DCD_OUT, HIGH);
+      // Drop the call, or the call attempt, and silence the speaker.
+      if (dialPhase != DP_NONE) endDial("NO CARRIER");
+      hangUp();
     });
     ArduinoOTA.begin();
     otaRunning = true;
@@ -233,12 +334,52 @@ const char *resetReasonName() {
 
 // ---------------------------------------------------------------- modem
 
+// Hayes numeric result codes, for ATV0.
+int resultCode(const char *text) {
+  if (!strcmp(text, "OK")) return 0;
+  if (!strcmp(text, "CONNECT")) return 1;
+  if (!strcmp(text, "RING")) return 2;
+  if (!strcmp(text, "NO CARRIER")) return 3;
+  if (!strcmp(text, "ERROR")) return 4;
+  if (!strcmp(text, "NO DIALTONE")) return 6;
+  if (!strcmp(text, "BUSY")) return 7;
+  if (!strcmp(text, "NO ANSWER")) return 8;
+  return 4;
+}
+
+int connectCode(uint32_t baud) {
+  switch (baud) {
+    case 1200: return 5;
+    case 2400: return 10;
+    case 4800: return 11;
+    case 9600: return 12;
+    case 19200: return 14;
+    case 38400: return 28;
+    case 57600: return 18;
+    case 115200: return 87;
+    default: return 1;
+  }
+}
+
 void sendResult(const char *text) {
-  pc.printf("\r\n%s\r\n", text);
+  if (cfg.quiet) return;
+  if (cfg.verbose) {
+    pc.printf("\r\n%s\r\n", text);
+  } else {
+    pc.printf("%d\r", resultCode(text));
+  }
 }
 
 void enterDataMode() {
-  pc.printf("\r\nCONNECT %lu\r\n", (unsigned long)currentBaud);
+  if (!cfg.quiet) {
+    if (cfg.xLevel == 0) {
+      sendResult("CONNECT");
+    } else if (cfg.verbose) {
+      pc.printf("\r\nCONNECT %lu\r\n", (unsigned long)currentBaud);
+    } else {
+      pc.printf("%d\r", connectCode(currentBaud));
+    }
+  }
   digitalWrite(PIN_DCD_OUT, LOW);
   dataMode = true;
   plusCount = 0;
@@ -253,50 +394,397 @@ void hangUp() {
   callTarget = "";
 }
 
+// ---------------------------------------------------------------- dialling
+
+// Opens the TCP connection for one call attempt, in two parts. The
+// name is looked up at once, so a wrong name is known early. The
+// connection itself waits for connectGo, which the dial sequence sets
+// just before the handshake sound ends. A BBS starts talking the moment
+// it is connected, and many give the terminal only a few seconds to
+// answer their "do you do ANSI?" question; connected any earlier, that
+// question would go unanswered while the handshake played.
+// If the attempt is abandoned at any point, the connection is dropped.
+void connectTask(void *arg) {
+  ConnectJob *job = (ConnectJob *)arg;
+  {
+    WiFiClient client;
+    ConnectResult result = CR_UNREACHABLE;
+    IPAddress ip;
+    if (WiFi.hostByName(job->host.c_str(), ip)) {
+      xSemaphoreTake(connectLock, portMAX_DELAY);
+      if (job->generation == connectGeneration) connectResult = CR_RESOLVED;
+      xSemaphoreGive(connectLock);
+      while (!connectGo && job->generation == connectGeneration) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+      }
+      uint32_t start = millis();
+      if (job->generation != connectGeneration) {
+        // abandoned while waiting
+      } else if (client.connect(ip, job->port, job->timeoutMs)) {
+        result = CR_OK;
+      } else if (millis() - start + 500 < job->timeoutMs) {
+        // Turned down well before the timeout: the far end refused.
+        result = CR_REFUSED;
+      }
+    }
+    xSemaphoreTake(connectLock, portMAX_DELAY);
+    if (job->generation == connectGeneration) {
+      if (result == CR_OK) pendingClient = client;
+      connectResult = result;
+    } else {
+      client.stop();
+    }
+    xSemaphoreGive(connectLock);
+  }
+  delete job;
+  vTaskDelete(nullptr);
+}
+
+// Forgets the call attempt in progress, closing its connection if it
+// has one or as soon as it gets one.
+void abandonConnect() {
+  xSemaphoreTake(connectLock, portMAX_DELAY);
+  connectGeneration++;
+  if (connectResult == CR_OK) pendingClient.stop();
+  pendingClient = WiFiClient();
+  connectResult = CR_NONE;
+  xSemaphoreGive(connectLock);
+}
+
+void play(sound::Kind kind, uint16_t f1 = 0, uint16_t f2 = 0) {
+  if (!speakerOn) return;
+  uint16_t volume = 32 << min((int)cfg.volume, 3);  // 32, 64, 128, 256
+  if (kind == sound::SAMPLE) {
+    sound::send(kind, volume, 0, 0, handshake_sound, handshake_sound_len);
+  } else {
+    sound::send(kind, volume, f1, f2);
+  }
+}
+
+void speakerOff() {
+  if (speakerOn) sound::send(sound::OFF);
+  speakerOn = false;
+}
+
+// ---------------------------------------------------------------- phone book
+
+// The phone book maps telephone numbers to hosts, so a DOS dialling
+// directory can hold numbers. It is kept in flash as one string of
+// "number=host:port" lines. Numbers are compared by their digits only,
+// so 555-1212 and 5551212 are the same entry.
+const size_t PHONEBOOK_MAX = 3500;  // bytes; one flash string holds under 4000
+
+// The digits of a telephone number, or "" if the text is not one (a
+// host name or an IP address has letters or dots in it).
+String phoneDigits(const String &text) {
+  String digits;
+  for (size_t i = 0; i < text.length(); i++) {
+    char c = text[i];
+    if (isdigit(c)) digits += c;
+    else if (!strchr("-() ,", c)) return "";
+  }
+  return digits;
+}
+
+// Returns the host for a number, or "" if the number is not listed.
+String phonebookFind(const String &digits) {
+  String book = "\n" + prefs.getString("pb", "");
+  int at = book.indexOf("\n" + digits + "=");
+  if (at < 0) return "";
+  int start = at + digits.length() + 2;
+  int end = book.indexOf('\n', start);
+  return book.substring(start, end < 0 ? book.length() : end);
+}
+
+// Adds, replaces or (with an empty host) removes an entry.
+bool phonebookSet(const String &digits, const String &host) {
+  String book = prefs.getString("pb", "");
+  String updated;
+  int start = 0;
+  while (start < (int)book.length()) {
+    int end = book.indexOf('\n', start);
+    if (end < 0) end = book.length();
+    String line = book.substring(start, end);
+    if (!line.isEmpty() && !line.startsWith(digits + "=")) updated += line + "\n";
+    start = end + 1;
+  }
+  if (!host.isEmpty()) updated += digits + "=" + host + "\n";
+  if (updated.length() > PHONEBOOK_MAX) return false;
+  if (updated.isEmpty()) prefs.remove("pb");
+  else prefs.putString("pb", updated);
+  return true;
+}
+
+void phonebookList() {
+  String book = prefs.getString("pb", "");
+  if (book.isEmpty()) {
+    pc.print("\r\nThe phone book is empty\r\n");
+    return;
+  }
+  pc.print("\r\n");
+  book.replace("\n", "\r\n");
+  book.replace("=", "  ");
+  pc.print(book);
+}
+
+// The telephone key for a character of the host name: letters as on a
+// keypad, a dot as *, a colon as #. 0 means no key.
+char keyFor(char c) {
+  if (isdigit(c) || c == '*' || c == '#' || c == ',') return c;
+  if (isalpha(c)) return "22233344455566677778889999"[tolower(c) - 'a'];
+  if (c == '.') return '*';
+  if (c == ':') return '#';
+  return 0;
+}
+
+void addStep(sound::Kind kind, uint32_t ms, uint16_t f1 = 0, uint16_t f2 = 0) {
+  steps.push_back({ kind, f1, f2, ms });
+}
+
+// Dial tone, then the first 11 keys of the target as tones or pulses.
+void buildPrelude(const String &target, bool pulse) {
+  static const uint16_t ROW[4] = { 697, 770, 852, 941 };
+  static const uint16_t COL[3] = { 1209, 1336, 1477 };
+  static const char KEYS[] = "123456789*0#";
+  uint32_t toneMs = max((int)cfg.sreg[11], 50);
+
+  steps.clear();
+  addStep(sound::TONE, cfg.sreg[6] * 1000UL, 350, 440);
+  addStep(sound::SILENCE, 100);
+  int keys = 0;
+  for (size_t i = 0; i < target.length() && keys < 11; i++) {
+    char key = keyFor(target[i]);
+    if (key == 0) continue;
+    keys++;
+    if (key == ',') {
+      addStep(sound::SILENCE, cfg.sreg[8] * 1000UL);
+    } else if (!pulse) {
+      int k = strchr(KEYS, key) - KEYS;
+      addStep(sound::TONE, toneMs, ROW[k / 3], COL[k % 3]);
+      addStep(sound::SILENCE, toneMs);
+    } else if (isdigit(key)) {
+      // Ten pulses a second, 0 is ten pulses, then a gap between digits.
+      int pulses = key == '0' ? 10 : key - '0';
+      for (int n = 0; n < pulses; n++) {
+        addStep(sound::NOISE, 12);
+        addStep(sound::SILENCE, 88);
+      }
+      addStep(sound::SILENCE, 600);
+    }
+  }
+  addStep(sound::SILENCE, 1000);
+}
+
+void startStep() {
+  const Step &step = steps[stepIndex];
+  play(step.kind, step.f1, step.f2);
+  phaseStartMs = millis();
+}
+
+void startSteps(DialPhase phase) {
+  dialPhase = phase;
+  stepIndex = 0;
+  startStep();
+}
+
+// Ends a call attempt that did not connect.
+void endDial(const char *result) {
+  speakerOff();
+  abandonConnect();
+  dialPhase = DP_NONE;
+  sendResult(result);
+}
+
+// Ends a call attempt that did: hands the connection to the data pump.
+void finishConnect() {
+  speakerOff();
+  xSemaphoreTake(connectLock, portMAX_DELAY);
+  tcp = pendingClient;
+  pendingClient = WiFiClient();
+  connectResult = CR_NONE;
+  xSemaphoreGive(connectLock);
+  dialPhase = DP_NONE;
+  if (!tcp.connected() && tcp.available() == 0) {
+    tcp.stop();  // the far end hung up during the handshake sound
+    sendResult("NO CARRIER");
+    return;
+  }
+  tcp.setNoDelay(true);
+  telnetReset();
+  online = true;
+  callTarget = dialTarget;
+  enterDataMode();
+}
+
+void startRing() {
+  dialPhase = DP_RING;
+  ringOn = true;
+  ringsDone = 0;
+  play(sound::TONE, 440, 480);
+  phaseStartMs = millis();
+}
+
+void startHandshake() {
+  dialPhase = DP_HANDSHAKE;
+  handshakeMs = handshake_sound_len * 1000UL / handshake_sound_rate;
+  if (cfg.sreg[51] != 0) handshakeMs = min(handshakeMs, cfg.sreg[51] * 1000UL);
+  play(sound::SAMPLE);
+  phaseStartMs = millis();
+}
+
 void dial(String target) {
   target.trim();
-  // The first letter after D is the tone/pulse modifier, as on a Hayes
-  // modem, so hosts are dialled with ATDT.
-  if (target.length() > 0 && (toupper(target[0]) == 'T' || toupper(target[0]) == 'P')) {
-    target.remove(0, 1);
+  bool pulse = false;
+  String up = target;
+  up.toUpperCase();
+  if (up == "L") {
+    target = lastDial;
+    pulse = lastDialPulse;
+  } else {
+    // The first letter after D is the tone/pulse modifier, as on a
+    // Hayes modem, so hosts are dialled with ATDT.
+    if (up.startsWith("T") || up.startsWith("P")) {
+      pulse = up[0] == 'P';
+      target.remove(0, 1);
+    }
+    target.replace("\"", "");
+    target.trim();
   }
-  target.replace("\"", "");
-  target.trim();
   if (target.isEmpty()) {
     sendResult("ERROR");
     return;
   }
-  if (WiFi.status() != WL_CONNECTED) {
-    sendResult("NO DIALTONE");
-    return;
-  }
-  if (online) hangUp();
 
-  String host = target;
+  // A telephone number is looked up in the phone book. The sounds
+  // still dial the number that was typed.
+  String address = target;
+  String digits = phoneDigits(target);
+  if (!digits.isEmpty()) {
+    String listed = phonebookFind(digits);
+    if (!listed.isEmpty()) address = listed;
+  }
+
+  String host = address;
   uint16_t port = DEFAULT_PORT;
-  int colon = target.lastIndexOf(':');
+  int colon = address.lastIndexOf(':');
   if (colon > 0) {
-    host = target.substring(0, colon);
-    long p = target.substring(colon + 1).toInt();
+    host = address.substring(0, colon);
+    long p = address.substring(colon + 1).toInt();
     if (p < 1 || p > 65535) {
       sendResult("ERROR");
       return;
     }
     port = (uint16_t)p;
   }
+  lastDial = target;
+  lastDialPulse = pulse;
 
-  if (!tcp.connect(host.c_str(), port, CONNECT_TIMEOUT_MS)) {
-    sendResult("NO CARRIER");
+  if (online) hangUp();
+  if (WiFi.status() != WL_CONNECTED) {
+    sendResult("NO DIALTONE");
     return;
   }
-  tcp.setNoDelay(true);
-  online = true;
-  callTarget = host + ":" + String(port);
-  enterDataMode();
+
+  // Start connecting now, so the dial sequence adds no time of its own.
+  ConnectJob *job = new ConnectJob;
+  job->host = host;
+  job->port = port;
+  job->timeoutMs = max((int)cfg.sreg[7], 1) * 1000UL;
+  xSemaphoreTake(connectLock, portMAX_DELAY);
+  job->generation = connectGeneration;
+  connectResult = CR_PENDING;
+  connectGo = cfg.sreg[50] != 0;  // at once only when the sequence is skipped
+  xSemaphoreGive(connectLock);
+  if (xTaskCreatePinnedToCore(connectTask, "connect", 8192, job, 1, nullptr, 1) != pdPASS) {
+    delete job;
+    connectResult = CR_NONE;
+    sendResult("ERROR");
+    return;
+  }
+
+  dialTarget = host + ":" + String(port);
+  dialStartMs = millis();
+  if (cfg.sreg[50] != 0) {
+    dialPhase = DP_FAST;
+    return;
+  }
+  speakerOn = cfg.speaker != 0;
+  if (speakerOn) sound::send(sound::ON);
+  buildPrelude(target, pulse);
+  startSteps(DP_PRELUDE);
 }
 
+// Runs the call attempt. Every wait is timed here, not by the sound,
+// so the sequence takes the same time with the speaker off.
+void serviceDial(bool dtrDropped) {
+  // Any character from the PC cancels the call, as on a Hayes modem.
+  // A line feed straight after the command's carriage return does not.
+  if (pc.available() > 0) {
+    int c = pc.read();
+    if (!(c == '\n' && millis() - dialStartMs < 500)) {
+      endDial("NO CARRIER");
+      return;
+    }
+  }
+  if (dtrDropped) {
+    endDial("NO CARRIER");
+    return;
+  }
+
+  uint32_t elapsed = millis() - phaseStartMs;
+  ConnectResult result = connectResult;
+
+  switch (dialPhase) {
+    case DP_FAST:
+      if (result == CR_OK) finishConnect();
+      else if (result == CR_REFUSED) endDial("BUSY");
+      else if (result == CR_UNREACHABLE) endDial("NO ANSWER");
+      break;
+
+    case DP_PRELUDE:
+      if (elapsed < steps[stepIndex].ms) break;
+      if (++stepIndex < steps.size()) startStep();
+      else startRing();
+      break;
+
+    case DP_RING:
+      // Two seconds of ringing, four of silence. The far end "answers"
+      // after the first ring, or later if its name is still being
+      // looked up.
+      if (result == CR_UNREACHABLE) {
+        endDial("NO ANSWER");
+      } else if (ringOn && elapsed >= 2000) {
+        ringOn = false;
+        ringsDone++;
+        play(sound::SILENCE);
+        phaseStartMs = millis();
+      } else if (result == CR_RESOLVED && ringsDone >= 1) {
+        startHandshake();
+      } else if (!ringOn && elapsed >= 4000) {
+        ringOn = true;
+        play(sound::TONE, 440, 480);
+        phaseStartMs = millis();
+      }
+      break;
+
+    case DP_HANDSHAKE:
+      // The connection is opened as the handshake sound ends, so the
+      // far end's first words reach the terminal without delay. A far
+      // end that refuses at this point looks like a failed handshake.
+      if (elapsed + CONNECT_LEAD_MS >= handshakeMs) connectGo = true;
+      if (elapsed < handshakeMs) break;
+      if (result == CR_OK) finishConnect();
+      else if (result == CR_REFUSED || result == CR_UNREACHABLE) endDial("NO CARRIER");
+      break;
+
+    default: break;
+  }
+}
+
+// ---------------------------------------------------------------- commands
+
 void printInfo() {
-  pc.print("\r\nCompaq WiFi modem, phase 2\r\n");
+  pc.print("\r\nCompaq WiFi modem, phase 3\r\n");
   if (wifiSsid.isEmpty()) {
     pc.print("WiFi: not set up (AT$SSID=name, AT$PASS=password)\r\n");
   } else if (WiFi.status() == WL_CONNECTED) {
@@ -319,8 +807,38 @@ void printInfo() {
   } else {
     pc.print("Call: none\r\n");
   }
+  pc.printf("Speaker: %s, volume %d\r\n", cfg.speaker ? "on" : "off", cfg.volume);
   pc.printf("Updates over WiFi: %s\r\n", otaRunning ? "on" : "off");
   pc.printf("Last restart: %s\r\n", resetReasonName());
+}
+
+void printHelp() {
+  pc.print("\r\n"
+           "ATDT host:port   dial (ATDP pulse, ATDL redial, A/ repeat)\r\n"
+           "ATDT 555-1212    dial a phone book number\r\n"
+           "+++  ATO  ATH    escape, return to call, hang up\r\n"
+           "ATI  AT&V        status, settings\r\n"
+           "ATM0 ATM1        speaker off, on       ATL0-3  volume\r\n"
+           "ATE ATQ ATV ATX  echo, quiet, numeric results, detail\r\n"
+           "AT&W ATZ AT&F    save, reload, factory settings\r\n"
+           "ATS50=1          skip the dial sounds and delay\r\n"
+           "ATS51=n          seconds of handshake sound (0 = all)\r\n"
+           "ATS52=0          raw TCP (1 = Telnet)\r\n"
+           "ATS6 S7 S8 S11   dial tone s, answer wait s, comma s, tone ms\r\n"
+           "AT$SSID=name  AT$PASS=password  AT$SCAN   WiFi\r\n"
+           "AT$PB=number,host:port   add   AT$PB=number,  remove\r\n"
+           "AT$PB?           list the phone book\r\n"
+           "AT$OTA=password  allow updates over WiFi\r\n");
+}
+
+void printSettings() {
+  pc.printf("\r\nE%d L%d M%d Q%d V%d X%d &D%d\r\n", cfg.echo, cfg.volume,
+            cfg.speaker, cfg.quiet, cfg.verbose, cfg.xLevel, cfg.dtrMode);
+  static const uint8_t SHOWN[] = { 0, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 50, 51, 52 };
+  for (size_t k = 0; k < sizeof(SHOWN); k++) {
+    pc.printf("S%02d=%03d%s", SHOWN[k], cfg.sreg[SHOWN[k]],
+              (k % 7 == 6 || k + 1 == sizeof(SHOWN)) ? "\r\n" : " ");
+  }
 }
 
 // Reads the digits at position i of an upper-cased command line.
@@ -376,6 +894,24 @@ const char *runExtended(const String &rest) {
     if (otaRunning) ArduinoOTA.setPassword(otaPass.c_str());
     return "OK";
   }
+  if (up.startsWith("PB=")) {
+    String entry = rest.substring(3);
+    int comma = entry.indexOf(',');
+    if (comma < 0) return "ERROR";
+    String digits = phoneDigits(entry.substring(0, comma));
+    String host = entry.substring(comma + 1);
+    host.trim();
+    if (digits.isEmpty() || host.indexOf('=') >= 0) return "ERROR";
+    return phonebookSet(digits, host) ? "OK" : "ERROR";
+  }
+  if (up == "HELP" || up == "?") {
+    printHelp();
+    return "OK";
+  }
+  if (up == "PB?") {
+    phonebookList();
+    return "OK";
+  }
   if (up == "SCAN") {
     scanNetworks();
     return "OK";
@@ -396,6 +932,7 @@ void runCommandLine(String line) {
     sendResult("ERROR");
     return;
   }
+  lastCommand = line;
 
   const char *result = "OK";
   size_t i = 2;
@@ -421,19 +958,29 @@ void runCommandLine(String line) {
       }
       char sub = up[i++];
       int value = readNumber(up, i);
-      if (sub == 'D') dtrMode = value;
-      continue;  // other & commands are accepted and ignored
+      switch (sub) {
+        case 'D': cfg.dtrMode = value; break;
+        case 'F': cfg = defaultSettings(); break;
+        case 'V': printSettings(); break;
+        case 'W': prefs.putBytes("cfg", &cfg, sizeof(cfg)); break;
+        default: break;  // other & commands are accepted and ignored
+      }
+      continue;
     }
     if (c == 'S') {
-      readNumber(up, i);
+      int reg = readNumber(up, i);
+      if (reg >= NUM_SREG) {
+        result = "ERROR";
+        break;
+      }
       if (i < up.length() && up[i] == '=') {
         i++;
-        readNumber(up, i);
+        cfg.sreg[reg] = (uint8_t)constrain(readNumber(up, i), 0, 255);
       } else if (i < up.length() && up[i] == '?') {
         i++;
-        pc.print("\r\n000\r\n");
+        pc.printf("\r\n%03d\r\n", cfg.sreg[reg]);
       }
-      continue;  // S registers are not implemented yet
+      continue;
     }
     if (!isalpha(c)) {
       result = "ERROR";
@@ -441,13 +988,20 @@ void runCommandLine(String line) {
     }
     int value = readNumber(up, i);
     switch (c) {
-      case 'E': echo = value != 0; break;
+      case 'A':  // nothing ever calls this modem
+        sendResult("NO CARRIER");
+        return;
+      case 'E': cfg.echo = value != 0; break;
       case 'H': hangUp(); break;
       case 'I': printInfo(); break;
+      case 'L': cfg.volume = constrain(value, 0, 3); break;
+      case 'M': cfg.speaker = value != 0; break;
+      case 'Q': cfg.quiet = value != 0; break;
+      case 'V': cfg.verbose = value != 0; break;
+      case 'X': cfg.xLevel = constrain(value, 0, 4); break;
       case 'Z':
         hangUp();
-        echo = true;
-        dtrMode = 2;
+        loadSettings();
         break;
       case 'O':
         if (online && tcp.connected()) {
@@ -456,7 +1010,7 @@ void runCommandLine(String line) {
         }
         sendResult("NO CARRIER");
         return;
-      default: break;  // L, M, Q, V, X and the rest: accepted, ignored
+      default: break;  // the rest: accepted, ignored
     }
   }
   sendResult(result);
@@ -465,46 +1019,182 @@ void runCommandLine(String line) {
 void serviceCommandMode() {
   while (pc.available() > 0 && pc.availableForWrite() > 8) {
     char c = (char)pc.read();
-    if (c == '\r') {
-      if (echo) pc.write('\r');
+    if (c == '/' && commandLine.equalsIgnoreCase("A")) {
+      // A/ repeats the last command line at once, with no Enter.
+      if (cfg.echo) pc.write('/');
+      commandLine = "";
+      runCommandLine(lastCommand);
+      if (dataMode || dialPhase != DP_NONE) return;
+    } else if (c == '\r') {
+      if (cfg.echo) pc.write('\r');
       String line = commandLine;
       commandLine = "";
       runCommandLine(line);
-      if (dataMode) return;
+      if (dataMode || dialPhase != DP_NONE) return;
     } else if (c == '\b' || c == 0x7f) {
       if (commandLine.length() > 0) {
         commandLine.remove(commandLine.length() - 1);
-        if (echo) pc.print("\b \b");
+        if (cfg.echo) pc.print("\b \b");
       }
     } else if (c >= ' ' && commandLine.length() < MAX_COMMAND_LEN) {
       commandLine += c;
-      if (echo) pc.write((uint8_t)c);
+      if (cfg.echo) pc.write((uint8_t)c);
     }
   }
 }
 
+// ---------------------------------------------------------------- Telnet
+
+// Most BBSes are reached through Telnet, which mixes option commands
+// into the data. Unanswered, they show up as stray characters and the
+// BBS cannot tell that the terminal does ANSI colour. The modem answers
+// them itself and passes only the data to the PC.
+const uint8_t T_SE = 240, T_SB = 250, T_WILL = 251, T_WONT = 252,
+              T_DO = 253, T_DONT = 254, T_IAC = 255;
+const uint8_t TO_BINARY = 0, TO_ECHO = 1, TO_SGA = 3, TO_TTYPE = 24, TO_NAWS = 31;
+
+void telnetReset() {
+  telnetState = TS_DATA;
+  telnetSubLen = 0;
+  telnetRxBinary = false;
+  lastRxWasCr = false;
+}
+
+void telnetSend(uint8_t verb, uint8_t option) {
+  uint8_t msg[3] = { T_IAC, verb, option };
+  tcp.write(msg, 3);
+}
+
+void telnetNegotiate(uint8_t verb, uint8_t option) {
+  if (verb == T_DO) {
+    // What the far end asks this end to do.
+    if (option == TO_NAWS) {
+      telnetSend(T_WILL, option);
+      static const uint8_t size[] = { T_IAC, T_SB, TO_NAWS, 0, 80, 0, 24, T_IAC, T_SE };
+      tcp.write(size, sizeof(size));
+    } else if (option == TO_BINARY || option == TO_SGA || option == TO_TTYPE) {
+      telnetSend(T_WILL, option);
+    } else {
+      telnetSend(T_WONT, option);
+    }
+  } else if (verb == T_WILL) {
+    // What the far end offers to do itself.
+    if (option == TO_BINARY || option == TO_ECHO || option == TO_SGA) {
+      telnetSend(T_DO, option);
+      if (option == TO_BINARY) telnetRxBinary = true;
+    } else {
+      telnetSend(T_DONT, option);
+    }
+  } else if (verb == T_WONT && option == TO_BINARY) {
+    telnetRxBinary = false;
+  }
+}
+
+void telnetSubDone() {
+  // The only request answered: "send your terminal type".
+  if (telnetSubLen >= 2 && telnetSub[0] == TO_TTYPE && telnetSub[1] == 1) {
+    static const uint8_t reply[] = { T_IAC, T_SB, TO_TTYPE, 0,
+                                     'A', 'N', 'S', 'I', T_IAC, T_SE };
+    tcp.write(reply, sizeof(reply));
+  }
+}
+
+// Removes Telnet commands from n received bytes, in place, answering
+// them as they are found. Returns the number of data bytes left.
+int telnetFilter(uint8_t *buf, int n) {
+  int kept = 0;
+  for (int k = 0; k < n; k++) {
+    uint8_t b = buf[k];
+    switch (telnetState) {
+      case TS_DATA:
+        if (b == T_IAC) {
+          telnetState = TS_IAC;
+        } else if (b == 0 && lastRxWasCr && !telnetRxBinary) {
+          lastRxWasCr = false;  // Telnet pads a lone CR with a NUL
+        } else {
+          lastRxWasCr = b == '\r';
+          buf[kept++] = b;
+        }
+        break;
+      case TS_IAC:
+        if (b == T_IAC) {  // a doubled 255 is one byte of data
+          buf[kept++] = b;
+          lastRxWasCr = false;
+          telnetState = TS_DATA;
+        } else if (b == T_SB) {
+          telnetSubLen = 0;
+          telnetState = TS_SUB;
+        } else if (b >= T_WILL && b <= T_DONT) {
+          telnetVerb = b;
+          telnetState = TS_OPTION;
+        } else {
+          telnetState = TS_DATA;  // other commands need no answer
+        }
+        break;
+      case TS_OPTION:
+        telnetNegotiate(telnetVerb, b);
+        telnetState = TS_DATA;
+        break;
+      case TS_SUB:
+        if (b == T_IAC) {
+          telnetState = TS_SUB_IAC;
+        } else if (telnetSubLen < sizeof(telnetSub)) {
+          telnetSub[telnetSubLen++] = b;
+        }
+        break;
+      case TS_SUB_IAC:
+        if (b == T_SE) {
+          telnetSubDone();
+          telnetState = TS_DATA;
+        } else {
+          telnetState = TS_SUB;
+        }
+        break;
+    }
+  }
+  return kept;
+}
+
+// Sends n bytes from the PC, doubling any 255 so it is not read as the
+// start of a command.
+void telnetWrite(const uint8_t *buf, int n) {
+  uint8_t out[512];
+  int len = 0;
+  for (int k = 0; k < n; k++) {
+    out[len++] = buf[k];
+    if (buf[k] == T_IAC) out[len++] = T_IAC;
+  }
+  tcp.write(out, len);
+}
+
 void serviceDataMode() {
   uint8_t buf[256];
+  uint32_t guardMs = cfg.sreg[12] * 20UL;
+  uint8_t escapeChar = cfg.sreg[2];  // above 127: escape turned off
 
-  // PC to network. The pluses of an escape sequence are sent on like
-  // any other data, as a Hayes modem does.
+  // PC to network. The characters of an escape sequence are sent on
+  // like any other data, as a Hayes modem does.
   int n = pc.available();
   if (n > 0) {
     if (n > (int)sizeof(buf)) n = sizeof(buf);
     n = pc.read(buf, n);
     uint32_t now = millis();
     for (int k = 0; k < n; k++) {
-      bool afterSilence = (now - lastRxMs) >= ESCAPE_GUARD_MS;
-      if (buf[k] == '+' && (plusCount > 0 || afterSilence) && plusCount < 3) {
+      bool afterSilence = (now - lastRxMs) >= guardMs;
+      if (escapeChar < 128 && buf[k] == escapeChar &&
+          (plusCount > 0 || afterSilence) && plusCount < 3) {
         plusCount++;
       } else {
         plusCount = 0;
       }
       lastRxMs = now;
     }
-    if (n > 0) tcp.write(buf, n);
+    if (n > 0) {
+      if (cfg.sreg[52] != 0) telnetWrite(buf, n);
+      else tcp.write(buf, n);
+    }
   }
-  if (plusCount == 3 && (millis() - lastRxMs) >= ESCAPE_GUARD_MS) {
+  if (plusCount == 3 && (millis() - lastRxMs) >= guardMs) {
     plusCount = 0;
     dataMode = false;
     sendResult("OK");
@@ -518,15 +1208,13 @@ void serviceDataMode() {
   if (waiting > 0 && room > 0) {
     n = min(min(waiting, room), (int)sizeof(buf));
     n = tcp.read(buf, n);
+    if (n > 0 && cfg.sreg[52] != 0) n = telnetFilter(buf, n);
     if (n > 0) pc.write(buf, n);
   }
 }
 
-void checkCall() {
+void checkCall(bool dtrDropped) {
   if (!online) return;
-  bool dtr = digitalRead(PIN_DTR_IN) == LOW;
-  bool dtrDropped = lastDtr && !dtr && dtrMode == 2;
-  lastDtr = dtr;
   bool lost = !tcp.connected() && tcp.available() == 0;
   if (dtrDropped || lost) {
     hangUp();
@@ -546,8 +1234,7 @@ void setup() {
   digitalWrite(PIN_RI_OUT, HIGH);
   pinMode(PIN_DTR_IN, INPUT);
   pinMode(PIN_LED, OUTPUT);
-  pinMode(PIN_SPEAKER, OUTPUT);
-  digitalWrite(PIN_SPEAKER, LOW);
+  sound::begin();  // drives the speaker pin low until a call is dialled
 
   pc.setRxBufferSize(4096);
   pc.setTxBufferSize(2048);
@@ -557,10 +1244,12 @@ void setup() {
 
   setupBaudCounter();
 
+  connectLock = xSemaphoreCreateMutex();
   prefs.begin("modem", false);
   wifiSsid = prefs.getString("ssid", "");
   wifiPass = prefs.getString("pass", "");
   otaPass = prefs.getString("ota", "");
+  loadSettings();
   WiFi.onEvent(onWifiEvent);
   startWifi();
 
@@ -569,12 +1258,19 @@ void setup() {
 
 void loop() {
   trackBaud();
-  if (dataMode) {
+
+  bool dtr = digitalRead(PIN_DTR_IN) == LOW;
+  bool dtrDropped = lastDtr && !dtr && cfg.dtrMode == 2;
+  lastDtr = dtr;
+
+  if (dialPhase != DP_NONE) {
+    serviceDial(dtrDropped);
+  } else if (dataMode) {
     serviceDataMode();
   } else {
     serviceCommandMode();
   }
-  checkCall();
+  checkCall(dtrDropped);
   serviceOta();
   digitalWrite(PIN_LED, WiFi.status() == WL_CONNECTED ? HIGH : LOW);
 }
