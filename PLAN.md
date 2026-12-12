@@ -877,6 +877,21 @@ adds:
 | `AT$PB=5551212,` | Remove the entry |
 | `AT$PB?` | List the phone book |
 | `AT$HELP` | List the commands |
+| `ATI`, `ATI1`, `ATI2`, `ATI3` | Status (with firmware version, MAC address and uptime); settings; hardware; call times |
+| `ATS53=1` | Print the call's length when it ends |
+| `AT$SCAN`, `AT$JOIN=n,password` | List networks with numbers; join one by its number |
+| `AT$PORT=n` | Port used when the dial string has none (saved; default 23) |
+| `AT$REBOOT` | Restart the modem |
+| `AT&Zn=host:port`, `ATDS=n` | Store a host in slot n (0 to 49); dial it |
+| `AT&Z?`, `AT&Zn?` | List the slots and the phone book; show one slot |
+
+The status pages, call timer, `AT$JOIN`, `AT$PORT` and `AT$REBOOT`
+(added 2026-12-11, firmware 0.4.0) follow the WiModem232 Pro's `ATI`
+pages and `AT*` commands. Firmware 0.5.0 adds the stored slots, which
+are standard Hayes and are also what the WiModem232 Pro uses: the
+user's DOS software sends `AT&Z?` as its modem init string, which 0.4.0
+answered with `ERROR`. With 0.5.0 on the modem the user reported that
+everything works (2026-12-11), with no detail on individual commands.
 
 Phone book (added 2026-12-11): a dial string made only of digits,
 dashes, brackets, spaces and commas is looked up by its digits, so a

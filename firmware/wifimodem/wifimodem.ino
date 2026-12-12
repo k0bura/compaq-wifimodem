@@ -10,7 +10,7 @@
 //   ATDL                              redial        A/  repeat last command
 //   +++ (with a pause each side)      back to command mode, call kept
 //   ATO  return to the call           ATH  hang up
-//   ATI  status                       AT&V show settings
+//   ATI  status (ATI1 settings, ATI2 hardware, ATI3 call times)
 //   ATE  echo   ATQ  quiet   ATV  words or numbers   ATX  result detail
 //   ATM0 speaker off, ATM1 on         ATL0 to ATL3 volume
 //   ATSn=v  ATSn?                     S registers (see defaultSettings)
@@ -18,7 +18,11 @@
 //   ATS52=0                           raw TCP instead of Telnet
 //   AT$OTA=password                   allow firmware updates over WiFi
 //   AT$SCAN                           list the WiFi networks in range
+//   AT&Zn=host:port   ATDS=n          store a host in slot n; dial it
+//   AT&Z?                             list the slots and the phone book
 //   AT$HELP                           list the commands
+//   AT$JOIN=n,password                join network n of the last AT$SCAN
+//   AT$PORT=n   AT$REBOOT             default port; restart
 //   AT$PB=5551212,host:port           phone book: dialling 555-1212 calls the host
 //   AT$PB=5551212,                    remove the entry        AT$PB?  list
 //
@@ -70,6 +74,11 @@ const int PCNT_HIGH_LIMIT = 20000;
 const wifi_power_t WIFI_TX_POWER = WIFI_POWER_19_5dBm;
 const char *const HOSTNAME = "compaq-modem";
 
+// MAJOR.MINOR.PATCH. MINOR goes up when commands or features are added,
+// PATCH for fixes. MAJOR stays 0 until the firmware runs on the final
+// card; after that it goes up when a command or a saved setting changes
+// in a way that breaks existing use.
+const char *const FIRMWARE_VERSION = "0.5.0";
 const uint16_t DEFAULT_PORT = 23;
 const uint32_t CONNECT_LEAD_MS = 500;  // connection opens this long before CONNECT
 const size_t MAX_COMMAND_LEN = 128;
@@ -91,6 +100,8 @@ uint32_t currentBaud = DEFAULT_BAUD;
 String wifiSsid;
 String wifiPass;
 String otaPass;
+uint16_t defaultPort = DEFAULT_PORT;  // AT$PORT: used when a dial string has none
+std::vector<String> scannedNames;    // from the last AT$SCAN, for AT$JOIN
 bool otaRunning = false;
 volatile int wifiFailReason = 0;  // why the last connection attempt ended
 
@@ -98,6 +109,8 @@ volatile int wifiFailReason = 0;  // why the last connection attempt ended
 bool dataMode = false;        // true: bytes go to the call, false: AT commands
 bool online = false;          // a call exists (in data mode or escaped from it)
 String callTarget;
+uint32_t callStartMs = 0;
+uint32_t lastCallSeconds = 0;  // length of the previous call
 bool lastDtr = false;
 String commandLine;
 String lastCommand;           // for A/
@@ -114,6 +127,7 @@ bool lastDialPulse = false;
 //   S50 1 skips the dial sequence and connects at once
 //   S51 seconds of handshake sound to play, 0 for the whole recording
 //   S52 1 speaks the Telnet protocol to the far end, 0 passes bytes as is
+//   S53 1 prints the call's length when it ends
 // The others are stored and have no effect.
 const int NUM_SREG = 64;
 struct Settings {
@@ -386,7 +400,21 @@ void enterDataMode() {
   lastRxMs = millis();
 }
 
+// Formats a number of seconds as h:mm:ss.
+String clockText(uint32_t seconds) {
+  char text[16];
+  snprintf(text, sizeof(text), "%lu:%02lu:%02lu", (unsigned long)(seconds / 3600),
+           (unsigned long)(seconds / 60 % 60), (unsigned long)(seconds % 60));
+  return text;
+}
+
 void hangUp() {
+  if (online) {
+    lastCallSeconds = (millis() - callStartMs) / 1000;
+    if (cfg.sreg[53] != 0 && !cfg.quiet && cfg.verbose) {
+      pc.printf("\r\nCall time %s\r\n", clockText(lastCallSeconds).c_str());
+    }
+  }
   tcp.stop();
   digitalWrite(PIN_DCD_OUT, HIGH);
   online = false;
@@ -527,6 +555,46 @@ void phonebookList() {
   pc.print(book);
 }
 
+// Stored numbers, as on a Hayes modem: AT&Zn=host:port stores one in
+// slot n and ATDS=n dials it. Each slot is its own entry in flash.
+const int STORED_SLOTS = 50;
+
+String storedKey(int slot) {
+  return "z" + String(slot);
+}
+
+// Runs the text after AT&Z: "?" lists everything, "n?" shows a slot,
+// "n=host:port" sets it and "n=" clears it.
+const char *runStored(const String &text) {
+  if (text == "?") {
+    pc.print("\r\n");
+    for (int slot = 0; slot < STORED_SLOTS; slot++) {
+      String host = prefs.getString(storedKey(slot).c_str(), "");
+      if (!host.isEmpty()) pc.printf("%2d  %s\r\n", slot, host.c_str());
+    }
+    String book = prefs.getString("pb", "");
+    book.replace("\n", "\r\n");
+    book.replace("=", "  ");
+    pc.print(book);
+    return "OK";
+  }
+  size_t i = 0;
+  while (i < text.length() && isdigit(text[i])) i++;
+  if (i == 0 || i >= text.length()) return "ERROR";
+  int slot = text.substring(0, i).toInt();
+  if (slot >= STORED_SLOTS) return "ERROR";
+  if (text[i] == '?') {
+    pc.printf("\r\n%s\r\n", prefs.getString(storedKey(slot).c_str(), "").c_str());
+    return "OK";
+  }
+  if (text[i] != '=') return "ERROR";
+  String host = text.substring(i + 1);
+  host.trim();
+  if (host.isEmpty()) prefs.remove(storedKey(slot).c_str());
+  else prefs.putString(storedKey(slot).c_str(), host);
+  return "OK";
+}
+
 // The telephone key for a character of the host name: letters as on a
 // keypad, a dot as *, a colon as #. 0 means no key.
 char keyFor(char c) {
@@ -612,6 +680,7 @@ void finishConnect() {
   tcp.setNoDelay(true);
   telnetReset();
   online = true;
+  callStartMs = millis();
   callTarget = dialTarget;
   enterDataMode();
 }
@@ -655,17 +724,27 @@ void dial(String target) {
     return;
   }
 
-  // A telephone number is looked up in the phone book. The sounds
-  // still dial the number that was typed.
+  // S=n or Sn dials stored slot n. A telephone number is looked up in
+  // the phone book. The sounds still dial what was typed.
   String address = target;
   String digits = phoneDigits(target);
-  if (!digits.isEmpty()) {
+  up = target;
+  up.toUpperCase();
+  String slotText = up.startsWith("S=") ? up.substring(2) : up.substring(1);
+  if (up.startsWith("S") && !slotText.isEmpty() && phoneDigits(slotText) == slotText) {
+    address = slotText.toInt() < STORED_SLOTS
+                ? prefs.getString(storedKey(slotText.toInt()).c_str(), "") : "";
+    if (address.isEmpty()) {
+      sendResult("ERROR");
+      return;
+    }
+  } else if (!digits.isEmpty()) {
     String listed = phonebookFind(digits);
     if (!listed.isEmpty()) address = listed;
   }
 
   String host = address;
-  uint16_t port = DEFAULT_PORT;
+  uint16_t port = defaultPort;
   int colon = address.lastIndexOf(':');
   if (colon > 0) {
     host = address.substring(0, colon);
@@ -783,18 +862,20 @@ void serviceDial(bool dtrDropped) {
 
 // ---------------------------------------------------------------- commands
 
+// ATI: the main status page.
 void printInfo() {
-  pc.print("\r\nCompaq WiFi modem, phase 3\r\n");
+  pc.printf("\r\nCompaq WiFi modem, firmware %s (%s)\r\n", FIRMWARE_VERSION, __DATE__);
   if (wifiSsid.isEmpty()) {
     pc.print("WiFi: not set up (AT$SSID=name, AT$PASS=password)\r\n");
   } else if (WiFi.status() == WL_CONNECTED) {
-    pc.printf("WiFi: %s, IP %s, channel %d, signal %d dBm\r\n",
-              wifiSsid.c_str(), WiFi.localIP().toString().c_str(),
+    pc.printf("WiFi: %s, channel %d, signal %d dBm\r\n", wifiSsid.c_str(),
               (int)WiFi.channel(), (int)WiFi.RSSI());
+    pc.printf("IP: %s\r\n", WiFi.localIP().toString().c_str());
   } else {
     pc.printf("WiFi: %s, not connected (%s)\r\n", wifiSsid.c_str(),
               wifiFailText().c_str());
   }
+  pc.printf("MAC: %s\r\n", WiFi.macAddress().c_str());
   if (measuredHz == 0) {
     pc.printf("Serial: %lu baud (no clock seen on BAUDOUT-)\r\n",
               (unsigned long)currentBaud);
@@ -802,6 +883,8 @@ void printInfo() {
     pc.printf("Serial: %lu baud (BAUDOUT- %lu Hz)\r\n",
               (unsigned long)currentBaud, (unsigned long)measuredHz);
   }
+  pc.printf("Default port: %u, %s\r\n", defaultPort,
+            cfg.sreg[52] ? "Telnet" : "raw TCP");
   if (online) {
     pc.printf("Call: connected to %s\r\n", callTarget.c_str());
   } else {
@@ -809,7 +892,35 @@ void printInfo() {
   }
   pc.printf("Speaker: %s, volume %d\r\n", cfg.speaker ? "on" : "off", cfg.volume);
   pc.printf("Updates over WiFi: %s\r\n", otaRunning ? "on" : "off");
-  pc.printf("Last restart: %s\r\n", resetReasonName());
+  pc.printf("Up: %s, last restart: %s\r\n", clockText(millis() / 1000).c_str(),
+            resetReasonName());
+  pc.print("More: ATI1 settings, ATI2 hardware, ATI3 call times, AT$HELP\r\n");
+}
+
+// ATI2: the processor and its memory.
+void printHardware() {
+  pc.printf("\r\nChip: %s rev %d, %d cores, %lu MHz\r\n", ESP.getChipModel(),
+            (int)ESP.getChipRevision(), (int)ESP.getChipCores(),
+            (unsigned long)ESP.getCpuFreqMHz());
+  pc.printf("Flash: %lu KB, firmware %lu KB of %lu KB\r\n",
+            (unsigned long)(ESP.getFlashChipSize() / 1024),
+            (unsigned long)(ESP.getSketchSize() / 1024),
+            (unsigned long)((ESP.getSketchSize() + ESP.getFreeSketchSpace()) / 1024));
+  pc.printf("Memory free: %lu KB, lowest %lu KB\r\n",
+            (unsigned long)(ESP.getFreeHeap() / 1024),
+            (unsigned long)(ESP.getMinFreeHeap() / 1024));
+}
+
+// ATI3: how long the modem and its calls have run.
+void printCallTimes() {
+  pc.printf("\r\nPowered up: %s\r\n", clockText(millis() / 1000).c_str());
+  if (online) {
+    pc.printf("This call: %s, to %s\r\n",
+              clockText((millis() - callStartMs) / 1000).c_str(), callTarget.c_str());
+  } else {
+    pc.print("This call: none\r\n");
+  }
+  pc.printf("Last call: %s\r\n", clockText(lastCallSeconds).c_str());
 }
 
 void printHelp() {
@@ -817,24 +928,30 @@ void printHelp() {
            "ATDT host:port   dial (ATDP pulse, ATDL redial, A/ repeat)\r\n"
            "ATDT 555-1212    dial a phone book number\r\n"
            "+++  ATO  ATH    escape, return to call, hang up\r\n"
-           "ATI  AT&V        status, settings\r\n"
+           "ATI  ATI1 ATI2 ATI3   status, settings, hardware, call times\r\n"
            "ATM0 ATM1        speaker off, on       ATL0-3  volume\r\n"
            "ATE ATQ ATV ATX  echo, quiet, numeric results, detail\r\n"
            "AT&W ATZ AT&F    save, reload, factory settings\r\n"
            "ATS50=1          skip the dial sounds and delay\r\n"
            "ATS51=n          seconds of handshake sound (0 = all)\r\n"
            "ATS52=0          raw TCP (1 = Telnet)\r\n"
+           "ATS53=1          print the call's length when it ends\r\n"
            "ATS6 S7 S8 S11   dial tone s, answer wait s, comma s, tone ms\r\n"
-           "AT$SSID=name  AT$PASS=password  AT$SCAN   WiFi\r\n"
+           "AT$SSID=name  AT$PASS=password        WiFi by name\r\n"
+           "AT$SCAN  AT$JOIN=number,password      WiFi from a list\r\n"
+           "AT$PORT=n        port used when none is dialled\r\n"
            "AT$PB=number,host:port   add   AT$PB=number,  remove\r\n"
            "AT$PB?           list the phone book\r\n"
-           "AT$OTA=password  allow updates over WiFi\r\n");
+           "AT&Zn=host:port  store in slot n (0-49)   ATDS=n  dial it\r\n"
+           "AT&Z?            list the slots and the phone book\r\n"
+           "AT$OTA=password  allow updates over WiFi\r\n"
+           "AT$REBOOT        restart the modem\r\n");
 }
 
 void printSettings() {
   pc.printf("\r\nE%d L%d M%d Q%d V%d X%d &D%d\r\n", cfg.echo, cfg.volume,
             cfg.speaker, cfg.quiet, cfg.verbose, cfg.xLevel, cfg.dtrMode);
-  static const uint8_t SHOWN[] = { 0, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 50, 51, 52 };
+  static const uint8_t SHOWN[] = { 0, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 50, 51, 52, 53 };
   for (size_t k = 0; k < sizeof(SHOWN); k++) {
     pc.printf("S%02d=%03d%s", SHOWN[k], cfg.sreg[SHOWN[k]],
               (k % 7 == 6 || k + 1 == sizeof(SHOWN)) ? "\r\n" : " ");
@@ -861,13 +978,16 @@ void scanNetworks() {
   if (found <= 0) {
     pc.print("No networks found\r\n");
   }
+  scannedNames.clear();
   for (int k = 0; k < found && k < 20; k++) {
-    pc.printf("%4d dBm  ch %2d  %s  %s\r\n", (int)WiFi.RSSI(k),
+    scannedNames.push_back(WiFi.SSID(k));
+    pc.printf("%2d  %4d dBm  ch %2d  %s  %s\r\n", k + 1, (int)WiFi.RSSI(k),
               (int)WiFi.channel(k),
               WiFi.encryptionType(k) == WIFI_AUTH_OPEN ? "open  " : "secure",
               WiFi.SSID(k).c_str());
   }
   WiFi.scanDelete();
+  if (found > 0) pc.print("Join one with AT$JOIN=number,password\r\n");
   startWifi();
 }
 
@@ -903,6 +1023,37 @@ const char *runExtended(const String &rest) {
     host.trim();
     if (digits.isEmpty() || host.indexOf('=') >= 0) return "ERROR";
     return phonebookSet(digits, host) ? "OK" : "ERROR";
+  }
+  if (up.startsWith("JOIN=")) {
+    // The number is the one AT$SCAN printed beside the network.
+    String entry = rest.substring(5);
+    int comma = entry.indexOf(',');
+    int number = (comma < 0 ? entry : entry.substring(0, comma)).toInt();
+    if (number < 1 || number > (int)scannedNames.size()) return "ERROR";
+    wifiSsid = scannedNames[number - 1];
+    wifiPass = comma < 0 ? "" : entry.substring(comma + 1);
+    prefs.putString("ssid", wifiSsid);
+    prefs.putString("pass", wifiPass);
+    startWifi();
+    return "OK";
+  }
+  if (up.startsWith("PORT=")) {
+    long p = rest.substring(5).toInt();
+    if (p < 1 || p > 65535) return "ERROR";
+    defaultPort = (uint16_t)p;
+    prefs.putUShort("port", defaultPort);
+    return "OK";
+  }
+  if (up == "PORT?") {
+    pc.printf("\r\n%u\r\n", defaultPort);
+    return "OK";
+  }
+  if (up == "REBOOT") {
+    if (dialPhase == DP_NONE) hangUp();
+    sendResult("OK");
+    pc.flush();
+    delay(100);
+    ESP.restart();
   }
   if (up == "HELP" || up == "?") {
     printHelp();
@@ -957,6 +1108,12 @@ void runCommandLine(String line) {
         break;
       }
       char sub = up[i++];
+      if (sub == 'Z') {  // takes the rest of the line
+        String text = line.substring(i);
+        text.trim();
+        result = runStored(text);
+        break;
+      }
       int value = readNumber(up, i);
       switch (sub) {
         case 'D': cfg.dtrMode = value; break;
@@ -993,7 +1150,12 @@ void runCommandLine(String line) {
         return;
       case 'E': cfg.echo = value != 0; break;
       case 'H': hangUp(); break;
-      case 'I': printInfo(); break;
+      case 'I':
+        if (value == 1) printSettings();
+        else if (value == 2) printHardware();
+        else if (value == 3) printCallTimes();
+        else printInfo();
+        break;
       case 'L': cfg.volume = constrain(value, 0, 3); break;
       case 'M': cfg.speaker = value != 0; break;
       case 'Q': cfg.quiet = value != 0; break;
@@ -1249,6 +1411,7 @@ void setup() {
   wifiSsid = prefs.getString("ssid", "");
   wifiPass = prefs.getString("pass", "");
   otaPass = prefs.getString("ota", "");
+  defaultPort = prefs.getUShort("port", DEFAULT_PORT);
   loadSettings();
   WiFi.onEvent(onWifiEvent);
   startWifi();
