@@ -87,7 +87,7 @@ const char *const HOSTNAME = "compaq-modem";
 // PATCH for fixes. MAJOR stays 0 until the firmware runs on the final
 // card; after that it goes up when a command or a saved setting changes
 // in a way that breaks existing use.
-#define VERSION_NUMBER "0.11.2"
+#define VERSION_NUMBER "0.12.2"
 const char *const FIRMWARE_VERSION = VERSION_NUMBER;
 const char *const VERSION_LABEL = "v" VERSION_NUMBER;   // on the start-up screen
 const char *const COPYRIGHT = "(C) 2026 Jeff Mills";    // there and in ATI
@@ -236,11 +236,13 @@ int plusCount = 0;
 uint32_t lastRxMs = 0;
 
 // Status display.
-const uint32_t DISPLAY_INTERVAL_MS = 100;
+const uint32_t DISPLAY_INTERVAL_MS = screen::TICKER_STEP_MS;  // a picture for each step of the ticker
 const uint32_t BOOT_SCREEN_MS = 3000;  // the logo shows until the modem has been up this long
 const uint8_t DIMMED_BRIGHTNESS = 1;  // what AT$DIM dims to
 const uint16_t DIM_MINUTES_MAX = 999;
 display::Picture shownPicture;    // what the display was last given
+String tickerText;            // the top line the ticker is moving,
+uint32_t tickerPictures = 0;  // and how many pictures it has been in
 uint32_t lastDisplayMs = 0;
 uint32_t lastActivityMs = 0;      // the last key, command or call, for AT$DIM
 
@@ -453,6 +455,16 @@ void updateDisplay() {
   strlcpy(status.ssid, wifiSsid.c_str(), sizeof(status.ssid));
   status.baud = currentBaud;
 
+  // An address too long for the top line moves along it. It starts
+  // from its beginning whenever the address changes. Its clock is the
+  // count of pictures, not the time, so that it moves one step with
+  // each picture however late the main loop comes round.
+  if (tickerText != status.top) {
+    tickerText = status.top;
+    tickerPictures = 0;
+  }
+  status.scroll = screen::tickerOffset(status.top, tickerPictures * DISPLAY_INTERVAL_MS);
+
   picture.brightness = brightnessNow();
   picture.flip = displayFlip ? 1 : 0;
   picture.boot = (millis() < BOOT_SCREEN_MS && !otaUpdating) ? 1 : 0;
@@ -465,6 +477,7 @@ void updateDisplay() {
 void serviceDisplay() {
   if (millis() - lastDisplayMs < DISPLAY_INTERVAL_MS) return;
   lastDisplayMs = millis();
+  tickerPictures++;
   updateDisplay();
 }
 

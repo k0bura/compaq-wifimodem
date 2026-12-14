@@ -339,7 +339,8 @@ measure both before designing the plate or choosing a pigtail length.
   2026-12-14).
 - It is mounted in the machine: glued into a cut-out in the case's side
   plastic near the card, and joined to the card by a cable of about 3 to
-  4 inches (10 cm). I2C at 100 kHz.
+  4 inches (10 cm). I2C at 400 kHz (since firmware 0.12.1; 100 kHz
+  before), which that cable has yet to be tried with.
 - Laid out like the WiModem232 Pro's display (decided 2026-12-14): one
   large word for what the modem is doing, the SSID at the bottom left
   and the baud rate at the bottom right. A small line at the top says
@@ -1032,6 +1033,76 @@ What it shows:
 | Call up, in data mode or after `+++` | Connected | Host and port, centred | Call length, `00:04`, then `1:23:45` |
 | Update over WiFi being received | Updating | | |
 
+An address too long for the top line moves along it like a ticker
+(firmware 0.12.0, 2026-12-14, asked for by the user). Before that it
+was cut short with "...". It stands still for 2 seconds with its start
+at the left edge, then moves left 1 pixel every 0.05 s (2 pixels every
+0.1 s in 0.12.0), followed after
+a gap of 24 pixels by its own start coming round, and stands still
+again when it is back where it began. An address that fits is centred
+and still, as before. The top line holds about 20 characters, so
+`20forbeers.com:1337` fits and an address of 38 characters takes 13.7 s
+for one round. The ticker runs through dialling and the call, starting
+from its beginning when the address changes. The last command, at the
+top left between calls, is still cut with "..." and does not move.
+
+- `tickerOffset()` in `screen.h` gives the position from the time since
+  the address appeared, and the constants beside it (`TICKER_HOLD_MS`,
+  `TICKER_STEP_MS`, `TICKER_STEP_PX`, `TICKER_GAP`) set the pace.
+  `updateDisplay()` keeps the time, as a count of the pictures it has
+  made (since 0.12.1), so the address moves one step with each picture
+  however late the main loop comes round.
+- Each step sends the display 256 bytes, the top 16 rows, 20 times a
+  second. See "Tearing" below for how long that takes.
+- The address on the display can now be 63 characters long (it was 47).
+
+Tearing (reported by the user on 0.12.0, 2026-12-14: "tearing really
+bad"; changed in 0.12.1, after which the user reported "the scrolling
+works", and with 0.12.2 "it works now"). The display draws its picture afresh about every 11 ms (worked
+out from the controller's settings, not measured), and over I2C it
+cannot be asked where it has got to, so a change is seen half made if
+it takes long to send. In 0.12.0 a ticker step took about 26 ms: 283
+bytes on the bus at 100 kHz, the upper 8 rows first and the lower 8
+rows 13 ms later. So at every step the upper half of the letters stood
+2 pixels to the left of the lower half for a whole picture or more.
+0.12.1 changes three things:
+
+- The bus runs at 400 kHz (`I2C_HZ` in `display.h`), the most the
+  SSD1306's datasheet allows. A step is now 269 bytes and about 6 ms.
+- Pages that changed next to each other are sent in one transfer, a
+  column at a time (`sendBand()`, using the controller's vertical
+  addressing mode), when that takes no more bytes than sending them
+  apart. The two halves of a column then arrive 23 microseconds apart,
+  so a letter no longer shears across its middle; what can still be
+  caught is one picture with a slanted seam, the address 1 pixel
+  further on to the left of it than to the right.
+- The ticker moves 1 pixel 20 times a second, not 2 pixels 10 times,
+  so the seam is 1 pixel.
+
+0.12.1 had a fault of its own (reported by the user with a photo,
+2026-12-14: "the scrolling works, but there are random redraws and
+misplaced chars all over"). The photo shows the lower half of the SSID
+drawn again under the top line and beside the word, and the counter
+without its upper half, while the ticker line and the counter's last
+digit, both sent as bands, are right. 0.12.1 sent changes as bands
+(vertical addressing mode, with a window of pages and columns) but
+still sent the whole picture every 5 s a page at a time (page
+addressing mode). The likely cause, not proven: after a band the
+controller keeps the band's window, and puts pages sent the other way
+inside it. The datasheet says the window commands are for the
+horizontal and vertical modes only and does not say what page mode
+does after them. 0.12.2 sends the whole picture as one band too, so
+there is one way of sending, and every transfer sets its own window.
+The user reported that it works (2026-12-14), which fits that cause.
+`sendColumns()` (page mode) is left only for a display that cannot
+take bands (`BLOCK_WRITES` false), where it is never mixed.
+
+If it still shows: the bus can go faster than the datasheet allows
+(other firmware runs these modules at 700 kHz), or the ticker can be
+slowed. Tear-free for certain would need the controller's frame signal,
+which these modules do not bring out. An SH1106 has no vertical
+addressing mode: for one, set `BLOCK_WRITES` to false in `display.h`.
+
 A dial command is never the "last command" on the display (since
 0.11.2, 2026-12-14). While its call lasts the top line gives the host,
 and when the call or the attempt is over the top left is empty until
@@ -1161,13 +1232,13 @@ How it is built:
   `firmware/tools/screen_preview.cpp` draws the same screens to picture
   files on a PC, the start-up screen among them.
 - `display.h` sends the picture. The display has its own task; the main
-  loop only hands it the newest status, ten times a second at most, and
-  never waits for it. Every 5 s the task sets the display up and sends
+  loop only hands it the newest status, 20 times a second at most (10
+  before 0.12.1), and never waits for it. Every 5 s the task sets the display up and sends
   the whole picture, which is what brings a display back after it is
-  plugged in late or unplugged and replugged, and takes about 0.1 s at
-  100 kHz. In between it sends only the columns that changed (since
-  0.8.0, written for the lights and kept): a tick of the call counter
-  is about ten bytes. Before 0.8.0 every change sent the whole picture.
+  plugged in late or unplugged and replugged, and takes about 25 ms at
+  400 kHz (0.1 s at 100 kHz, before 0.12.1). In between it sends only
+  the columns that changed (since 0.8.0, written for the lights and
+  kept): a tick of the call counter is about ten bytes. Before 0.8.0 every change sent the whole picture.
 - The fonts are the X11 Helvetica Bold bitmaps at 18, 14 and 10 pixels,
   and Helvetica at 8 for the start-up screen's bottom line, turned into
   `oledfont.h` by `firmware/tools/font2header.py`. Their licence is
@@ -1215,6 +1286,29 @@ the chosen design pixel for pixel, and the status screens are unchanged
 from 0.9.0. The simulated-display test passes with the start-up screen
 shown, the status changing behind it, and the change to the status.
 
+Checked off the hardware for 0.12.0 (2026-12-14): the firmware compiles
+(1,110,023 bytes, 84%). A test of the ticker on Linux draws every step
+of two rounds: each picture is the one before it moved 2 pixels to the
+left, only the top 16 rows ever change, the picture at the end of a
+round is the one it began with, and an address that fits is drawn as in
+0.11.2. The other eleven status screens are unchanged from 0.11.2, and
+the simulated-display test passes with a ticker step added (256 bytes
+in 11 transfers, with no new setup).
+
+Checked off the hardware for 0.12.1 (2026-12-14): the firmware compiles
+(1,110,591 bytes, 84%). The simulated display was taught the vertical
+addressing mode, and the same tests pass: a ticker step is 256 picture
+bytes in 3 transfers (0.12.0: 11), a tick of the call's counter 12
+bytes in 3, the whole picture 19 transfers of at most 129 bytes, and
+no byte is dropped for want of room in the I2C buffer, which is now 257
+bytes. The ticker test passes with 1-pixel steps.
+
+Checked off the hardware for 0.12.2 (2026-12-14): the firmware compiles
+(1,110,391 bytes, 84%). The simulated display now counts as an error
+any picture byte sent a page at a time after a band: with 0.12.1's
+refresh put back the test fails, with 0.12.2 it passes. The whole
+picture is now 8 transfers of at most 257 bytes.
+
 Tests on the modem:
 
 1. Power on with the display wired: "Looking for router", then "Ready",
@@ -1253,6 +1347,17 @@ Tests on the modem:
     made out on the real panel.
 15. `ATI` opens with the signature, its lines lined up as on the site,
     and the whole page fits the screen without scrolling.
+16. Dial a host whose address is longer than about 20 characters: the
+    top line stands still for 2 seconds, then moves left and comes
+    round. It can be read while it moves, with no tearing between its
+    upper and lower half. A short address is centred and still.
+17. A file transfer during a call to such a host: the usual speed, with
+    the ticker running.
+18. Since 0.12.1 the display's bus runs four times as fast. The display
+    still shows every screen whole, with no stray dots, and "display
+    lost" does not appear on the ESP32's USB serial port.
+19. Dial a host with a long address with the speaker on: no ticking in
+    the speaker from the display being sent 20 times a second.
 
 Results on the modem (2026-12-14): firmware 0.6.0 was loaded over WiFi
 with the display wired to the breadboard as above (the update tool
@@ -1302,6 +1407,17 @@ Firmware 0.11.2 on the modem (2026-12-14): loaded over WiFi, back on
 the network 5 seconds after the update. Not yet reported: that the top
 is now empty after a disconnect, and the other tests.
 
+Firmware 0.12.0 on the modem (2026-12-14): loaded over WiFi, back on
+the network 6 seconds after the update. The user reported the ticker
+tearing badly (see "Tearing" above). Firmware 0.12.1 on the modem
+(2026-12-14): loaded over WiFi, back on the network 5 seconds after
+the update. The user reported that the scrolling works, and stray
+copies of other parts of the picture (see "Tearing" above). Firmware
+0.12.2 on the modem (2026-12-14): loaded over WiFi, back on the
+network 6 seconds after the update. The user reported "it works now"
+(2026-12-14), with the bus at 400 kHz on jumper wires of about 20 cm.
+Not yet reported: tests 17 and 19.
+
 Photos from the user (2026-12-14, taken for the project log on
 sych0.net) show these working on the real hardware:
 
@@ -1344,11 +1460,11 @@ If the modem comes back, try it again; if it hangs, repeat with the
 display's VCC wire pulled to see whether the display matters. Until
 this is understood, expect to power-cycle after an update.
 
-It did not happen again at the next six updates (0.8.0 to 0.11.2, the
-same day): each time the modem was back on the network 5 or 6 seconds
-after the update, with the display wired and lit as before. So a
-restart with the display lit can work, and the failure is one in seven
-so far, not every time.
+It did not happen again at the next nine updates (0.8.0 to 0.12.2,
+the same day): each time the modem was back on the network 5 or 6
+seconds after the update, with the display wired and lit as before. So
+a restart with the display lit can work, and the failure is one in
+ten so far, not every time.
 From 0.8.0 the firmware counts its starts and keeps the reasons for the
 last six in flash, where a power cycle does not erase them (`ATI2`,
 "Starts:"). After another hang and power cycle that line tells the

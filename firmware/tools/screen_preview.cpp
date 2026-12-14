@@ -21,25 +21,30 @@ struct Sample {
 
 // word, top line, last command, call timer, network name, speed
 const Sample SAMPLES[] = {
-  { "ready", { "Ready", "", "", "", "HomeNetwork", 9600 } },
-  { "ready-command", { "Ready", "", "ATZ", "", "HomeNetwork", 9600 } },
-  { "no-wifi", { "No WiFi", "", "AT$SCAN", "", "", 9600 } },
-  { "looking", { "Looking for router", "", "AT$PASS=***", "", "HomeNetwork", 9600 } },
-  { "dialing", { "Dialing...", "20forbeers.com:1337", "", "", "HomeNetwork", 9600 } },
-  { "ringing", { "Ringing...", "20forbeers.com:1337", "", "", "HomeNetwork", 9600 } },
-  { "connecting", { "Connecting...", "20forbeers.com:1337", "", "", "HomeNetwork", 9600 } },
-  { "connected", { "Connected", "20forbeers.com:1337", "", "00:04", "HomeNetwork", 9600 } },
-  { "connected-long", { "Connected", "20forbeers.com:1337", "", "1:23:45", "HomeNetwork", 115200 } },
-  { "updating", { "Updating", "", "", "", "HomeNetwork", 9600 } },
+  { "ready", { "Ready", "", "", "", "HomeNetwork", 9600, 0 } },
+  { "ready-command", { "Ready", "", "ATZ", "", "HomeNetwork", 9600, 0 } },
+  { "no-wifi", { "No WiFi", "", "AT$SCAN", "", "", 9600, 0 } },
+  { "looking", { "Looking for router", "", "AT$PASS=***", "", "HomeNetwork", 9600, 0 } },
+  { "dialing", { "Dialing...", "20forbeers.com:1337", "", "", "HomeNetwork", 9600, 0 } },
+  { "ringing", { "Ringing...", "20forbeers.com:1337", "", "", "HomeNetwork", 9600, 0 } },
+  { "connecting", { "Connecting...", "20forbeers.com:1337", "", "", "HomeNetwork", 9600, 0 } },
+  { "connected", { "Connected", "20forbeers.com:1337", "", "00:04", "HomeNetwork", 9600, 0 } },
+  { "connected-long", { "Connected", "20forbeers.com:1337", "", "1:23:45", "HomeNetwork", 115200, 0 } },
+  { "updating", { "Updating", "", "", "", "HomeNetwork", 9600, 0 } },
   { "long-names", { "Connected", "a-very-long-host-name.example.org:6400", "", "12:07",
-                    "A network name of 32 characters!", 115200 } },
+                    "A network name of 32 characters!", 115200, 0 } },
+  // The same address part of the way along the ticker, and coming round.
+  { "long-names-moving", { "Connected", "a-very-long-host-name.example.org:6400", "", "12:11",
+                           "A network name of 32 characters!", 115200, 76 } },
+  { "long-names-round", { "Connected", "a-very-long-host-name.example.org:6400", "", "12:19",
+                          "A network name of 32 characters!", 115200, 200 } },
   { "long-command", { "Ready", "", "ATDT a-very-long-host-name.example.org:6400", "",
-                      "HomeNetwork", 9600 } },
+                      "HomeNetwork", 9600, 0 } },
 };
 
 // What the start-up screen says under its logo. On the modem these come
 // from wifimodem.ino.
-const char *const BOOT_VERSION = "v0.11.2";
+const char *const BOOT_VERSION = "v0.12.2";
 const char *const BOOT_OWNER = "(C) 2026 Jeff Mills";
 
 int main(int argc, char **argv) {

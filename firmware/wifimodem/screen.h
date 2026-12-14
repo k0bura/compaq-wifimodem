@@ -5,7 +5,8 @@
 // the bottom left and the serial speed at the bottom right. While a
 // call is being dialled or is connected, a small line at the top says
 // where it goes, and once it is connected its length counts up above
-// the word. Between calls the top left shows the last command typed.
+// the word. An address too long for the line moves along it like a
+// ticker. Between calls the top left shows the last command typed.
 //
 // When the modem starts it shows a start-up screen first: a logo
 // (bootlogo.h), the firmware's version and the copyright line.
@@ -38,13 +39,21 @@ const int MARGIN = 1;
 const int CORNER_GAP = 6;        // least space between the name and the speed
 const int BOOT_BASELINE = 63;    // the start-up screen's bottom line, under the logo
 
+// The ticker: an address too long for the top line stands still for a
+// moment, runs off to the left, and comes round again after a gap.
+const uint32_t TICKER_HOLD_MS = 2000;  // how long its start stands still
+const uint32_t TICKER_STEP_MS = 50;    // it moves once in this time...
+const int TICKER_STEP_PX = 1;          // ...by this much: small steps tear least
+const int TICKER_GAP = 24;             // pixels between its end and its start coming round
+
 struct Status {
   char word[24];     // the large word in the middle
-  char top[48];      // top, centred: where the call goes
+  char top[64];      // top, centred: where the call goes
   char command[48];  // top left, when there is no call: the last command
   char timer[12];    // above the word: how long the call has lasted
   char ssid[33];     // bottom left
   uint32_t baud;     // bottom right
+  uint16_t scroll;   // how far a top line too long for its place has moved, in pixels
 };
 
 // The picture is stored as the display takes it: eight pages of 128
@@ -86,6 +95,22 @@ inline void drawText(uint8_t *frame, const Font &font, int x, int baseline,
   }
 }
 
+// How far the top line has moved, elapsedMs after it first appeared:
+// 0 for a line that fits, and for one that does not, 0 while it stands
+// still and then one step more each time until it has gone round
+// once. The caller keeps the time and puts the answer in
+// Status::scroll.
+inline uint16_t tickerOffset(const char *top, uint32_t elapsedMs) {
+  int width = textWidth(font_small, top);
+  if (width <= WIDTH - 2 * MARGIN) return 0;
+  int round = width + TICKER_GAP;  // pixels until the text is where it started
+  uint32_t steps = (round + TICKER_STEP_PX - 1) / TICKER_STEP_PX;
+  uint32_t t = elapsedMs % (TICKER_HOLD_MS + steps * TICKER_STEP_MS);
+  if (t < TICKER_HOLD_MS) return 0;
+  uint32_t moved = ((t - TICKER_HOLD_MS) / TICKER_STEP_MS + 1) * TICKER_STEP_PX;
+  return moved >= (uint32_t)round ? 0 : (uint16_t)moved;
+}
+
 // Copies text into out, shortened with "..." if it is wider than
 // maxWidth pixels.
 inline void fitText(const Font &font, const char *text, int maxWidth,
@@ -125,9 +150,16 @@ inline void render(const Status &st, uint8_t *frame) {
 
   // Where the call goes, or the last command.
   if (st.top[0]) {
-    fitText(font_small, st.top, usable, text, sizeof(text));
-    drawText(frame, font_small, (WIDTH - textWidth(font_small, text)) / 2,
-             TOP_BASELINE, text);
+    int width = textWidth(font_small, st.top);
+    if (width <= usable) {
+      drawText(frame, font_small, (WIDTH - width) / 2, TOP_BASELINE, st.top);
+    } else {
+      // Too long: the ticker. The text is drawn where it has got to, and
+      // once more behind itself, coming round.
+      int x = MARGIN - st.scroll;
+      drawText(frame, font_small, x, TOP_BASELINE, st.top);
+      drawText(frame, font_small, x + width + TICKER_GAP, TOP_BASELINE, st.top);
+    }
   } else if (st.command[0]) {
     fitText(font_small, st.command, usable, text, sizeof(text));
     drawText(frame, font_small, MARGIN, TOP_BASELINE, text);
