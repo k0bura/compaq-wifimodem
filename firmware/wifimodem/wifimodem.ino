@@ -1,5 +1,5 @@
-// Compaq WiFi modem firmware, Phase 3: Hayes command set, dial sounds
-// and dial timing.
+// Compaq WiFi modem firmware: Hayes command set, dial sounds, dial
+// timing and a status display.
 //
 // The ESP32 sits on the serial side of the 16550 and behaves as a
 // Hayes-style modem whose "phone line" is a TCP connection:
@@ -23,6 +23,9 @@
 //   AT$HELP                           list the commands
 //   AT$JOIN=n,password                join network n of the last AT$SCAN
 //   AT$PORT=n   AT$REBOOT             default port; restart
+//   AT$BRIGHT=n                       display brightness, 0 (off) to 3 (full)
+//   AT$FLIP=1                         turn the display's picture upside down
+//   AT$DIM=n                          dim the display after n idle minutes
 //   AT$PB=5551212,host:port           phone book: dialling 555-1212 calls the host
 //   AT$PB=5551212,                    remove the entry        AT$PB?  list
 //
@@ -30,6 +33,10 @@
 // digits, ringing, then a recorded handshake, and only then CONNECT.
 // The timing is the same with the speaker off (ATM0). ATS50=1 skips the
 // whole sequence. Any key pressed while dialling cancels the call.
+//
+// An optional OLED on I2C shows what the modem is doing, the WiFi
+// network and the serial speed (display.h, screen.h), after a logo for
+// the first seconds. The modem runs the same without it.
 //
 // Pins follow the GPIO table in PLAN.md ("ESP32 side").
 // Board: DOIT ESP32 DEVKIT V1 (esp32:esp32:esp32doit-devkit-v1),
@@ -46,6 +53,7 @@
 #include "sound.h"
 #include "handshake.h"
 #include "dialtypes.h"
+#include "display.h"
 
 // UART side of the 16550. The modem-control lines are active low.
 const int PIN_RX = 16;       // from SOUT, through the 74LVC245A
@@ -57,7 +65,8 @@ const int PIN_DCD_OUT = 27;  // to DCD-
 const int PIN_RI_OUT = 26;   // to RI-
 const int PIN_BAUDOUT = 35;  // from BAUDOUT-, through the 74LVC245A
 const int PIN_LED = 2;       // on-board LED: lit while WiFi is connected
-// The speaker output is GPIO25 (DAC1); see sound.h.
+// The speaker output is GPIO25 (DAC1); see sound.h. The status display
+// is on GPIO21 (SDA) and GPIO22 (SCL); see display.h.
 
 const uint32_t DEFAULT_BAUD = 9600;
 
@@ -78,7 +87,18 @@ const char *const HOSTNAME = "compaq-modem";
 // PATCH for fixes. MAJOR stays 0 until the firmware runs on the final
 // card; after that it goes up when a command or a saved setting changes
 // in a way that breaks existing use.
-const char *const FIRMWARE_VERSION = "0.5.0";
+#define VERSION_NUMBER "0.11.2"
+const char *const FIRMWARE_VERSION = VERSION_NUMBER;
+const char *const VERSION_LABEL = "v" VERSION_NUMBER;   // on the start-up screen
+const char *const COPYRIGHT = "(C) 2026 Jeff Mills";    // there and in ATI
+// The author's signature, as on the about page of sych0.net. ATI prints
+// it above the status.
+const char *const SIGNATURE =
+    " __    ______ __ hack...since 1 9 8 3\r\n"
+    "|  |--|      |  |--.--.--.----.---.-.\r\n"
+    "|    <|  --  |  _  |  |  |   _|  _  |\r\n"
+    "|:.|_.|:.__.:|:.__.|:._.:|:.| |:._.:|\r\n"
+    "                     \\............. [ tHE SPaCE PiRATe ]\r\n";
 const uint16_t DEFAULT_PORT = 23;
 const uint32_t CONNECT_LEAD_MS = 500;  // connection opens this long before CONNECT
 const size_t MAX_COMMAND_LEN = 128;
@@ -101,8 +121,12 @@ String wifiSsid;
 String wifiPass;
 String otaPass;
 uint16_t defaultPort = DEFAULT_PORT;  // AT$PORT: used when a dial string has none
+uint8_t displayBrightness = display::BRIGHTEST;  // AT$BRIGHT: 0 is off
+bool displayFlip = false;            // AT$FLIP: the picture upside down
+uint16_t displayDimMinutes = 0;      // AT$DIM: 0 never dims
 std::vector<String> scannedNames;    // from the last AT$SCAN, for AT$JOIN
 bool otaRunning = false;
+bool otaUpdating = false;         // an update is being received
 volatile int wifiFailReason = 0;  // why the last connection attempt ended
 
 // Modem state.
@@ -114,6 +138,8 @@ uint32_t lastCallSeconds = 0;  // length of the previous call
 bool lastDtr = false;
 String commandLine;
 String lastCommand;           // for A/
+String displayCommand;        // the last command, for the display's top left;
+                              // a dial command is not kept there
 String lastDial;              // for ATDL
 bool lastDialPulse = false;
 
@@ -208,6 +234,24 @@ bool lastRxWasCr = false;
 // Escape (+++) detection.
 int plusCount = 0;
 uint32_t lastRxMs = 0;
+
+// Status display.
+const uint32_t DISPLAY_INTERVAL_MS = 100;
+const uint32_t BOOT_SCREEN_MS = 3000;  // the logo shows until the modem has been up this long
+const uint8_t DIMMED_BRIGHTNESS = 1;  // what AT$DIM dims to
+const uint16_t DIM_MINUTES_MAX = 999;
+display::Picture shownPicture;    // what the display was last given
+uint32_t lastDisplayMs = 0;
+uint32_t lastActivityMs = 0;      // the last key, command or call, for AT$DIM
+
+// How often the firmware has started and why, newest first. Kept in
+// flash, so that it can still be read after the power has been off.
+const int RESTARTS_KEPT = 6;
+struct RestartLog {
+  uint32_t count;
+  uint8_t reasons[RESTARTS_KEPT];  // esp_reset_reason_t values
+};
+RestartLog restartLog = {};
 
 // ---------------------------------------------------------------- baud
 
@@ -326,11 +370,102 @@ void serviceOta() {
       // Drop the call, or the call attempt, and silence the speaker.
       if (dialPhase != DP_NONE) endDial("NO CARRIER");
       hangUp();
+      // The main loop stops until the update is over, so say so now.
+      otaUpdating = true;
+      updateDisplay();
+    });
+    ArduinoOTA.onError([](ota_error_t) {
+      otaUpdating = false;
     });
     ArduinoOTA.begin();
     otaRunning = true;
   }
   ArduinoOTA.handle();
+}
+
+// ---------------------------------------------------------------- display
+
+// The last command line as the display may show it. A dial command is
+// not among them: while its call lasts the top line says where the call
+// goes, and once the call is over that address should not stay up.
+//
+// What follows AT$PASS= or AT$OTA=, or the comma of AT$JOIN=, is a
+// password, and the display can be read from outside the case. A $
+// command takes the rest of the line, so the first $ is where it starts.
+String commandForDisplay() {
+  String up = displayCommand;
+  up.toUpperCase();
+  int dollar = up.indexOf('$');
+  if (dollar < 0) return displayCommand;
+  String rest = up.substring(dollar + 1);
+  int cut = -1;
+  if (rest.startsWith("PASS=")) cut = dollar + 6;
+  else if (rest.startsWith("OTA=")) cut = dollar + 5;
+  else if (rest.startsWith("JOIN=")) cut = up.indexOf(',', dollar) + 1;  // 0 if no comma
+  if (cut <= 0) return displayCommand;
+  return displayCommand.substring(0, cut) + "***";
+}
+
+// The brightness to show at. With AT$DIM set, the display drops to its
+// dimmest once nothing has been typed for that long and no call is being
+// made, and comes back at the next key.
+uint8_t brightnessNow() {
+  if (dialPhase != DP_NONE || online || otaUpdating) lastActivityMs = millis();
+  if (displayDimMinutes == 0 || displayBrightness <= DIMMED_BRIGHTNESS) return displayBrightness;
+  uint32_t idleMs = millis() - lastActivityMs;
+  return idleMs >= displayDimMinutes * 60000UL ? DIMMED_BRIGHTNESS : displayBrightness;
+}
+
+// Works out what the status display should say and hands it over if it
+// has changed. "Ready", "Dialing..." and "Connected", the call's host
+// and length, and the last command at the top left are as on the
+// WiModem232 Pro; "Looking for router" is from an older WiModem232; the
+// other words are this firmware's own.
+void updateDisplay() {
+  const char *word = "Ready";
+  if (otaUpdating) word = "Updating";
+  else if (dialPhase == DP_PRELUDE) word = "Dialing...";
+  else if (dialPhase == DP_RING) word = "Ringing...";
+  else if (dialPhase != DP_NONE) word = "Connecting...";
+  else if (online) word = "Connected";
+  else if (wifiSsid.isEmpty()) word = "No WiFi";
+  else if (WiFi.status() != WL_CONNECTED) word = "Looking for router";
+
+  display::Picture picture;
+  memset(&picture, 0, sizeof(picture));  // every byte, so that memcmp below is exact
+  screen::Status &status = picture.status;
+  strlcpy(status.word, word, sizeof(status.word));
+  if (dialPhase != DP_NONE) {
+    strlcpy(status.top, dialTarget.c_str(), sizeof(status.top));
+  } else if (online) {
+    strlcpy(status.top, callTarget.c_str(), sizeof(status.top));
+    // Minutes and seconds, with hours in front once there are any.
+    uint32_t seconds = (millis() - callStartMs) / 1000;
+    if (seconds < 3600) {
+      snprintf(status.timer, sizeof(status.timer), "%02lu:%02lu",
+               (unsigned long)(seconds / 60), (unsigned long)(seconds % 60));
+    } else {
+      strlcpy(status.timer, clockText(seconds).c_str(), sizeof(status.timer));
+    }
+  } else if (!otaUpdating) {
+    strlcpy(status.command, commandForDisplay().c_str(), sizeof(status.command));
+  }
+  strlcpy(status.ssid, wifiSsid.c_str(), sizeof(status.ssid));
+  status.baud = currentBaud;
+
+  picture.brightness = brightnessNow();
+  picture.flip = displayFlip ? 1 : 0;
+  picture.boot = (millis() < BOOT_SCREEN_MS && !otaUpdating) ? 1 : 0;
+
+  if (memcmp(&picture, &shownPicture, sizeof(picture)) == 0) return;
+  shownPicture = picture;
+  display::show(picture);
+}
+
+void serviceDisplay() {
+  if (millis() - lastDisplayMs < DISPLAY_INTERVAL_MS) return;
+  lastDisplayMs = millis();
+  updateDisplay();
 }
 
 const char *resetReasonName() {
@@ -344,6 +479,34 @@ const char *resetReasonName() {
     case ESP_RST_WDT: return "watchdog";
     default: return "other";
   }
+}
+
+// One word for each, for the list in ATI2.
+const char *resetReasonWord(uint8_t reason) {
+  switch (reason) {
+    case ESP_RST_POWERON: return "power";
+    case ESP_RST_BROWNOUT: return "brownout";
+    case ESP_RST_SW: return "software";
+    case ESP_RST_PANIC: return "crash";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT: return "watchdog";
+    default: return "other";
+  }
+}
+
+// Adds this start to the restart history. A start that never gets this
+// far leaves no trace, which says something too.
+void noteRestart() {
+  RestartLog log = {};
+  if (prefs.getBytesLength("restarts") == sizeof(log)) {
+    prefs.getBytes("restarts", &log, sizeof(log));
+  }
+  memmove(log.reasons + 1, log.reasons, sizeof(log.reasons) - 1);
+  log.reasons[0] = (uint8_t)esp_reset_reason();
+  log.count++;
+  prefs.putBytes("restarts", &log, sizeof(log));
+  restartLog = log;
 }
 
 // ---------------------------------------------------------------- modem
@@ -864,7 +1027,10 @@ void serviceDial(bool dtrDropped) {
 
 // ATI: the main status page.
 void printInfo() {
+  pc.print("\r\n");
+  pc.print(SIGNATURE);
   pc.printf("\r\nCompaq WiFi modem, firmware %s (%s)\r\n", FIRMWARE_VERSION, __DATE__);
+  pc.printf("Copyright %s\r\n", COPYRIGHT);
   if (wifiSsid.isEmpty()) {
     pc.print("WiFi: not set up (AT$SSID=name, AT$PASS=password)\r\n");
   } else if (WiFi.status() == WL_CONNECTED) {
@@ -909,6 +1075,15 @@ void printHardware() {
   pc.printf("Memory free: %lu KB, lowest %lu KB\r\n",
             (unsigned long)(ESP.getFreeHeap() / 1024),
             (unsigned long)(ESP.getMinFreeHeap() / 1024));
+  pc.printf("Display: %s, brightness %d%s", display::present ? "connected" : "not found",
+            displayBrightness, displayFlip ? ", upside down" : "");
+  if (displayDimMinutes == 0) pc.print(", never dims\r\n");
+  else pc.printf(", dims after %u min\r\n", displayDimMinutes);
+  pc.printf("Starts: %lu, newest first:", (unsigned long)restartLog.count);
+  for (int k = 0; k < RESTARTS_KEPT && (uint32_t)k < restartLog.count; k++) {
+    pc.printf("%s %s", k ? "," : "", resetReasonWord(restartLog.reasons[k]));
+  }
+  pc.print("\r\n");
 }
 
 // ATI3: how long the modem and its calls have run.
@@ -923,6 +1098,7 @@ void printCallTimes() {
   pc.printf("Last call: %s\r\n", clockText(lastCallSeconds).c_str());
 }
 
+// Kept to 21 lines, which with the command and OK fills a 25-line screen.
 void printHelp() {
   pc.print("\r\n"
            "ATDT host:port   dial (ATDP pulse, ATDL redial, A/ repeat)\r\n"
@@ -940,12 +1116,12 @@ void printHelp() {
            "AT$SSID=name  AT$PASS=password        WiFi by name\r\n"
            "AT$SCAN  AT$JOIN=number,password      WiFi from a list\r\n"
            "AT$PORT=n        port used when none is dialled\r\n"
+           "AT$BRIGHT=0-3 AT$FLIP=1 AT$DIM=min  display brightness, flip, idle dim\r\n"
            "AT$PB=number,host:port   add   AT$PB=number,  remove\r\n"
            "AT$PB?           list the phone book\r\n"
            "AT&Zn=host:port  store in slot n (0-49)   ATDS=n  dial it\r\n"
            "AT&Z?            list the slots and the phone book\r\n"
-           "AT$OTA=password  allow updates over WiFi\r\n"
-           "AT$REBOOT        restart the modem\r\n");
+           "AT$OTA=password  allow updates over WiFi     AT$REBOOT  restart\r\n");
 }
 
 void printSettings() {
@@ -993,6 +1169,15 @@ void scanNetworks() {
 
 // AT$ commands take the rest of the line as their value, so SSIDs and
 // passwords can contain any character.
+// The number a setting was given, or -1 if it is not one.
+long settingNumber(const String &text) {
+  if (text.isEmpty() || text.length() > 6) return -1;
+  for (size_t k = 0; k < text.length(); k++) {
+    if (!isdigit((unsigned char)text[k])) return -1;
+  }
+  return text.toInt();
+}
+
 const char *runExtended(const String &rest) {
   String up = rest;
   up.toUpperCase();
@@ -1048,6 +1233,40 @@ const char *runExtended(const String &rest) {
     pc.printf("\r\n%u\r\n", defaultPort);
     return "OK";
   }
+  // The display's settings are saved at once, like the port.
+  if (up.startsWith("BRIGHT=")) {
+    long n = settingNumber(up.substring(7));
+    if (n < 0 || n > display::BRIGHTEST) return "ERROR";
+    displayBrightness = (uint8_t)n;
+    prefs.putUChar("bright", displayBrightness);
+    return "OK";
+  }
+  if (up.startsWith("FLIP=")) {
+    long n = settingNumber(up.substring(5));
+    if (n < 0 || n > 1) return "ERROR";
+    displayFlip = n == 1;
+    prefs.putBool("flip", displayFlip);
+    return "OK";
+  }
+  if (up.startsWith("DIM=")) {
+    long n = settingNumber(up.substring(4));
+    if (n < 0 || n > DIM_MINUTES_MAX) return "ERROR";
+    displayDimMinutes = (uint16_t)n;
+    prefs.putUShort("dim", displayDimMinutes);
+    return "OK";
+  }
+  if (up == "BRIGHT?") {
+    pc.printf("\r\n%d\r\n", displayBrightness);
+    return "OK";
+  }
+  if (up == "FLIP?") {
+    pc.printf("\r\n%d\r\n", displayFlip ? 1 : 0);
+    return "OK";
+  }
+  if (up == "DIM?") {
+    pc.printf("\r\n%u\r\n", displayDimMinutes);
+    return "OK";
+  }
   if (up == "REBOOT") {
     if (dialPhase == DP_NONE) hangUp();
     sendResult("OK");
@@ -1084,6 +1303,7 @@ void runCommandLine(String line) {
     return;
   }
   lastCommand = line;
+  displayCommand = line;
 
   const char *result = "OK";
   size_t i = 2;
@@ -1098,6 +1318,7 @@ void runCommandLine(String line) {
       break;
     }
     if (c == 'D') {
+      displayCommand = "";
       dial(line.substring(i + 1));  // reports its own result
       return;
     }
@@ -1181,6 +1402,7 @@ void runCommandLine(String line) {
 void serviceCommandMode() {
   while (pc.available() > 0 && pc.availableForWrite() > 8) {
     char c = (char)pc.read();
+    lastActivityMs = millis();
     if (c == '/' && commandLine.equalsIgnoreCase("A")) {
       // A/ repeats the last command line at once, with no Enter.
       if (cfg.echo) pc.write('/');
@@ -1397,6 +1619,7 @@ void setup() {
   pinMode(PIN_DTR_IN, INPUT);
   pinMode(PIN_LED, OUTPUT);
   sound::begin();  // drives the speaker pin low until a call is dialled
+  display::begin(VERSION_LABEL, COPYRIGHT);
 
   pc.setRxBufferSize(4096);
   pc.setTxBufferSize(2048);
@@ -1408,10 +1631,14 @@ void setup() {
 
   connectLock = xSemaphoreCreateMutex();
   prefs.begin("modem", false);
+  noteRestart();
   wifiSsid = prefs.getString("ssid", "");
   wifiPass = prefs.getString("pass", "");
   otaPass = prefs.getString("ota", "");
   defaultPort = prefs.getUShort("port", DEFAULT_PORT);
+  displayBrightness = min(prefs.getUChar("bright", display::BRIGHTEST), display::BRIGHTEST);
+  displayFlip = prefs.getBool("flip", false);
+  displayDimMinutes = min(prefs.getUShort("dim", 0), DIM_MINUTES_MAX);
   loadSettings();
   WiFi.onEvent(onWifiEvent);
   startWifi();
@@ -1435,5 +1662,6 @@ void loop() {
   }
   checkCall(dtrDropped);
   serviceOta();
+  serviceDisplay();
   digitalWrite(PIN_LED, WiFi.status() == WL_CONNECTED ? HIGH : LOW);
 }

@@ -207,8 +207,10 @@ GPIO25 and GPIO26 are the ESP32's only two DAC outputs. DCD- moved from
 GPIO25 to GPIO27 (2026-12-01) to free DAC1 for speaker audio.
 
 The prototyping board's module has a PCB antenna only. The final card
-uses a solder-on module with a U.FL connector (ESP32-WROOM-32U), which
-has the same GPIOs.
+uses a solder-on module with a U.FL connector (ESP32-WROOM-32UE, the
+current version of the ESP32-WROOM-32U), which has the same GPIOs. It
+must be a version without PSRAM (-N4, -N8 or -N16): on the -R2 versions
+GPIO16 is taken by the PSRAM, and the firmware receives on GPIO16.
 
 ### Breadboard wiring
 
@@ -304,10 +306,12 @@ covers every sound the modem makes.
 ### Rear panel: antenna and status display
 
 The case has an opening for the original modem's two phone jacks. The
-card reuses it for an external WiFi antenna and a connector for an
-external status display. The opening's dimensions and its position
-relative to the card have not been measured yet; measure both before
-designing the plate or choosing a pigtail length.
+card reuses it for an external WiFi antenna. The status display does
+not use the opening: it sits in a cut-out in the case's side plastic,
+near the card (decided 2026-12-14; before that it was to be an external
+box on a cable from a jack in the opening). The opening's dimensions
+and its position relative to the card have not been measured yet;
+measure both before designing the plate or choosing a pigtail length.
 
 **Antenna**
 
@@ -330,28 +334,30 @@ designing the plate or choosing a pigtail length.
 
 **Status display**
 
-- SSD1306 I2C OLED module (0.96" or 1.3", 128x64), in a small external
-  enclosure on a cable up to about 1 m, I2C at 100 kHz.
-- Shows SSID, signal strength, IP address, connection state (idle,
-  dialling, connected and to where) and the current baud rate.
-- Connector in the second jack position: 6-pin RJ12.
-
-  | RJ12 pin | Signal |
-  |----------|--------|
-  | 1 | 3.3V |
-  | 2 | GND |
-  | 3 | SDA |
-  | 4 | SCL |
-  | 5, 6 | Spare (button or LED) |
-
-- 3.3V comes from the ESP32 board's regulator. The display draws about
-  20 mA, which counts against the slot's 350 mA.
-- The lines leave the case, so each gets a series resistor (100 ohm) and
-  an ESD protection diode. I2C pull-ups (4.7K to 3.3V) go on the card.
-- **A phone line must never be plugged into this jack**; ring voltage
-  (about 90 V AC) would destroy the card. Label the jack. If that is not
-  safe enough, use a connector that cannot be mistaken for a phone jack
-  (3.5 mm 4-pole or mini-DIN) on the same plate as the antenna.
+- SSD1306 I2C OLED module, 128x64: the 0.96" one on hand (see "Status
+  display" under Phase 4), kept for the final design (decided
+  2026-12-14).
+- It is mounted in the machine: glued into a cut-out in the case's side
+  plastic near the card, and joined to the card by a cable of about 3 to
+  4 inches (10 cm). I2C at 100 kHz.
+- Laid out like the WiModem232 Pro's display (decided 2026-12-14): one
+  large word for what the modem is doing, the SSID at the bottom left
+  and the baud rate at the bottom right. A small line at the top says
+  where a call goes. Signal strength and the IP address are left to
+  `ATI`.
+- On the card the port is a 4-pin 0.1 inch header, J2, with its pins in
+  the order of the module's own header: 1 GND, 2 3.3V, 3 SCL, 4 SDA. The
+  cable is four wires straight through, pin 1 to pin 1.
+- 3.3V comes from the card's regulator. The display draws about 20 mA,
+  which counts against the slot's 350 mA.
+- Each line has a 100 ohm series resistor and a 4.7K pull-up to 3.3V on
+  the card. The lines stay inside the case, so they have no ESD diodes.
+- Not decided: the connector. A plain header takes a jumper-wire cable,
+  which can go on reversed and can work loose in a machine that is
+  carried around; a keyed, latching type (a 4-pin JST-XH has nearly the
+  same 2.5 mm pitch) avoids both. At the display end the wires can be
+  soldered to the module's four pads in place of its header, which
+  keeps the module thin where it is glued in.
 - The firmware must run normally with no display attached.
 - USB was considered for this and rejected: the ESP32 has no native USB,
   and connecting the dev board's USB while slot-powered backfeeds the
@@ -417,7 +423,8 @@ designing the plate or choosing a pigtail length.
   test.
 - Final: custom card PCB with the receptacle on the bottom edge, the 16550
   and glue logic beside it, the ESP32 module above, and a mounting point
-  for the Torx standoff next to J22.
+  for the Torx standoff next to J22. Schematic: `hardware/card/` (see
+  Phase 4).
 
 ---
 
@@ -950,12 +957,390 @@ Tests on the 486c:
 ## Phase 4: Polish
 
 - Final card PCB in the original modem's form factor, with the shield mounting
-- Rear plate for the phone-jack opening carrying the RP-SMA bulkhead and
-  the RJ12 display jack
-- External OLED status display: I2C driver, status screen, and firmware
-  that tolerates the display being absent or unplugged while running
+- Rear plate for the phone-jack opening carrying the RP-SMA bulkhead
+- OLED status display in the case's side plastic: I2C driver, status
+  screen, and firmware that tolerates the display being absent or
+  unplugged while running.
+  Works on the breadboard in the 486c (firmware 0.6.0, 2026-12-14; see
+  "Status display" below)
 - Speaker audio network (R1, C1, C2) on the card PCB, with the values
   settled on the breadboard
+
+### Card schematic
+
+`hardware/card/wifimodem-card.pdf` (first version 2026-12-14, not built).
+It is the breadboard circuit, with these changes:
+
+- The ESP32 is a bare ESP32-WROOM-32UE module soldered to the card, not
+  a dev board (decided 2026-12-14). That adds a 3.3 V regulator
+  (LD1117V33, TO-220, fed from the slot's 5V as the dev board's
+  regulator is now), a reset button, a boot button, and a 6-pin header
+  for flashing on the bench. The card has no USB, so the rule about
+  never connecting USB while slot-powered becomes: fit the bench power
+  jumper only with the card out of the machine.
+- Six 10K pull-ups to 3.3V (one SIP network) hold SIN, CTS-, DCD- and
+  RI- inactive while the ESP32 is in reset, and pull up EN and GPIO0.
+- An LED on GPIO2, which the firmware already lights while WiFi is
+  connected.
+- Every part except the module is through-hole, for easy soldering: the
+  16550 in a PLCC-44 socket, the 74HCT125 and 74LVC245A in DIP.
+
+- The display header J2 has the OLED module's pin order (1 GND, 2 3.3V,
+  3 SCL, 4 SDA), and the display lines have no clamp diodes (changed
+  2026-12-14, when the display moved inside the case; the first version
+  had 3.3V, SDA, SCL, GND and a 1N4148 from each line to each rail).
+
+The regulator, the pull-ups, the buttons and the flashing header are
+proposals and are not tested. The board outline, hole positions and height limits
+wait on measurements of the original modem.
+
+### Status display
+
+Firmware 0.6.0 (2026-12-14) drives the display, and it works on the
+breadboard in the 486c: see the results at the end of this section.
+
+The module on hand is a 0.96" 128x64 board with a 4-pin header marked
+GND, VCC, SCL, SDA (left to right from the screen side, header at the
+top). Its address jumper is at 0x78, which is 0x3C as the firmware
+counts it. It carries a 3.3 V regulator (marked 662K) and 4.7K
+resistors, taken to be its I2C pull-ups. The controller was taken to be
+an SSD1306, as on other boards of this pattern, and the module works
+with the firmware written for one; the number on the flex cable,
+3325301101, was not found anywhere. The panel is plain blue (reported
+2026-12-14).
+
+Breadboard wiring, four wires and no other parts (also on the wiring
+page, `hardware/breadboard/breadboard-wiring.html`):
+
+| Module pin | Goes to |
+|------------|---------|
+| GND | GND rail |
+| VCC | 3.3 V rail (the ESP32 board's 3V3), not +5V |
+| SCL | ESP32 GPIO22 (D22) |
+| SDA | ESP32 GPIO21 (D21) |
+
+What it shows:
+
+| Modem state | Word | Top line | Above the word |
+|-------------|------|----------|----------------|
+| No network name saved | No WiFi | Last command, left | |
+| Network not joined | Looking for router | Last command, left | |
+| Idle | Ready | Last command, left | |
+| Dial tone and digits | Dialing... | Host and port, centred | |
+| Ringing | Ringing... | Host and port, centred | |
+| Handshake, or dialling with `ATS50=1` | Connecting... | Host and port, centred | |
+| Call up, in data mode or after `+++` | Connected | Host and port, centred | Call length, `00:04`, then `1:23:45` |
+| Update over WiFi being received | Updating | | |
+
+A dial command is never the "last command" on the display (since
+0.11.2, 2026-12-14). While its call lasts the top line gives the host,
+and when the call or the attempt is over the top left is empty until
+the next command. Before that fix, a call that ended without a command
+(the far end hanging up, or DTR dropping) left `ATDT` and the address
+at the top left, which the user reported as the address staying up
+after a disconnect. `A/` still repeats a dial command; only the display
+forgets it.
+
+The top line, the call length and the "..." after the words were added
+in firmware 0.7.0
+(2026-12-14), from a video of a WiModem232 Pro making a call
+(youtube.com/shorts/DSH5tzADCDs, 39 to 48 s). It shows the last command
+(`ATZ`) small at the top left with the middle empty, then "Dialing..."
+with the host and port centred at the top, then "Connected", and from
+one second into the call a `00:01` counter between the host and the
+word. With the photo of "Ready", those are the WiModem screens seen so
+far. Differences kept on purpose: this display keeps its word in the
+middle while a command is shown, and has "Ringing..." and
+"Connecting..." for the parts of the dial sequence the WiModem does not
+have. "Looking for router" is from a forum post about an older
+WiModem232; "No WiFi" and "Updating" are this firmware's own. The last
+command is shown with its password hidden (`AT$PASS=***`, `AT$OTA=***`,
+`AT$JOIN=3,***`), because the display can be read from outside the
+case. During a
+call the picture changes once a second, for the counter.
+
+Modem lights on the screen were tried and taken out again (2026-12-14).
+Firmware 0.8.0 drew a row of seven dots between the word and the bottom
+line, for the lights on the front of a Hayes modem, solid when lit and
+a ring when dark, with `ATS54=1` to leave them out. On the real display
+the user found the screen too crowded, and 0.9.0 has no lights and no
+S54; the screen is the 0.7.0 one again. Three lighter versions were
+drawn as pictures (3-pixel dots, 5-pixel dots, a thin bar in seven
+pieces) and none was taken up. The lights and what lit them, in case
+they come back in some form:
+
+| Light | Lit when |
+|-------|----------|
+| HS, high speed | The serial speed is 9600 or more |
+| CD, carrier detect | A call is connected |
+| OH, off hook | From the start of dialling until the call ends |
+| RD, receive data | Bytes are going to the PC (held 80 ms) |
+| SD, send data | Bytes are coming from the PC (held 80 ms) |
+| TR, terminal ready | The PC holds DTR on |
+| MR, modem ready | The WiFi network is joined |
+
+A Hayes modem's AA (auto answer) was left out, because nothing ever
+calls this modem; HS had its place.
+
+Real LEDs beside the screen, as the WiModem has, were considered the
+same day and set aside for now: seven small red ones and a bright RGB
+one for WiFi. They would not need more wires. An I2C port expander (an
+MCP23017 comes in DIP-28 and runs on 3.3V) on a small board with the
+LEDs and the display shares the display's two data wires, so the cable
+stays at four. Driving ten LED channels straight from the ESP32 would
+take ten more wires, and the card has nine spare outputs. To check
+first if this is taken up: whether the RGB LED's blue and green are
+bright enough from 3.3V, and the extra current against the slot's 350
+mA.
+
+Display settings (firmware 0.10.0, 2026-12-14), each saved in flash as
+soon as it is given, like `AT$PORT`:
+
+| Command | What it does |
+|---------|--------------|
+| `AT$BRIGHT=n` | Brightness: 0 turns the display off, 1 is dim, 2 medium, 3 full. 3 is the default and is how the display was before |
+| `AT$FLIP=1` | Turns the picture upside down, so the module can be mounted either way up. `AT$FLIP=0` is the default |
+| `AT$DIM=n` | After n minutes (up to 999) with nothing typed and no call, the display drops to brightness 1; the next key brings it back. 0, the default, never dims |
+
+`AT$BRIGHT?`, `AT$FLIP?` and `AT$DIM?` print the value, and `ATI2`
+shows all three. Dialling, a call and an update count as use, so the
+display never dims during them. `AT$DIM` is there because the pixels of
+an OLED fade with use, and "Ready", the network's name and the speed
+sit in the same place for as long as the machine is on. A display set
+to brightness 0 or 1 is left as it is. The three brightness levels set
+the controller's contrast together with its pre-charge period and its
+VCOMH level, because contrast alone changes little; the values for 1
+and 2 (the table `LEVELS` in `display.h`) were chosen from the
+datasheet and other drivers and have not been judged by eye. Inverted
+colours were offered and turned down.
+
+`ATI` also gives a copyright line since 0.10.0 ("Copyright (C) 2026
+Jeff Mills"), and since 0.11.1 (2026-12-14) it opens with the user's
+"k0bura" signature, the five lines of ASCII art from the foot of the
+about page of sych0.net. With it `ATI` is 19 lines and still fits one
+screen. The portrait above it on that page was considered and left
+out: at 55 lines by 80 columns it is more than two screens, and cut to
+half size the face is lost.
+
+Start-up screen (firmware 0.11.0, 2026-12-14): for the first 3 seconds
+after every start the display shows a logo in place of the status, as
+the WiModem shows one. The user chose it from nine designs drawn as
+pictures: five plain ones, then four in the style of sych0net, the
+user's BBS-themed site, of which this is the first. It is the site's
+banner cut down to 128 by 64: "SYCH0NET" in block letters with a
+half-lit shadow, a rule that fades out at both ends, "WiFi MODEM", and
+the site's tagline, "where the phosphors never fade", in letters 5
+pixels high. Under it the firmware writes its version at the left
+("v0.11.0") and "(C) 2026 Jeff Mills" at the right. The site is amber;
+this panel is blue.
+
+- The logo is a picture of the top 56 rows, `bootlogo.h`, made by
+  `firmware/tools/logo2header.py`, which draws it; change the logo
+  there and run it again. The bottom line is drawn by the firmware
+  (`renderBoot()` in `screen.h`) in a fourth font, 8-pixel Helvetica
+  (`font_fine`), so the logo does not change with the version.
+- The status behind it is worked out as usual, so "Looking for router"
+  or "Ready" appears the moment the 3 seconds are up. An update that
+  starts within them shows "Updating" at once.
+- A restart of any kind shows the logo, so it is also a sign that the
+  modem did restart: after an update, or `AT$REBOOT`.
+
+Firmware 0.7.0 compiles (1,104,827 bytes, 84%), its screens were looked
+at as preview pictures, the simulated-display test passes with it, and
+the password hiding was tested on Linux against twelve command lines.
+It was loaded onto the modem over WiFi the same day; see the results
+below.
+The word is drawn in the largest of three sizes that fits; a name too
+long for its place ends in "...". The top line stays inside the first
+16 rows and the word below them, so on a yellow-over-blue panel nothing
+crosses the colour boundary.
+
+How it is built:
+
+- `screen.h` draws the picture and touches no hardware, so
+  `firmware/tools/screen_preview.cpp` draws the same screens to picture
+  files on a PC, the start-up screen among them.
+- `display.h` sends the picture. The display has its own task; the main
+  loop only hands it the newest status, ten times a second at most, and
+  never waits for it. Every 5 s the task sets the display up and sends
+  the whole picture, which is what brings a display back after it is
+  plugged in late or unplugged and replugged, and takes about 0.1 s at
+  100 kHz. In between it sends only the columns that changed (since
+  0.8.0, written for the lights and kept): a tick of the call counter
+  is about ten bytes. Before 0.8.0 every change sent the whole picture.
+- The fonts are the X11 Helvetica Bold bitmaps at 18, 14 and 10 pixels,
+  and Helvetica at 8 for the start-up screen's bottom line, turned into
+  `oledfont.h` by `firmware/tools/font2header.py`. Their licence is
+  carried in that header.
+- `display.h` has one setting for a different module: `COLUMN_OFFSET`
+  is 2 for an SH1106 controller (most 1.3" modules). Which way up the
+  picture is was a setting there too, and is the command `AT$FLIP`
+  since 0.10.0.
+- `ATI2` reports whether the display answered.
+
+Checked off the hardware (2026-12-14): the firmware compiles (1,103,999
+bytes, 84% of the program space). The preview pictures of all the
+screens were looked at, and the "Ready" screen compared with the
+WiModem photo. `display.h`, built for Linux against a stand-in for the
+I2C bus and an SSD1306, delivers the whole picture to the right place
+and turns the display on only afterwards; it reports a display that is
+unplugged, or that stops answering part-way through a picture, and
+restores the picture after a replug with no new status, including a
+replug between two refreshes that the modem never saw. Not checked:
+anything that depends on the real controller, such as which way up the
+picture is.
+
+Checked off the hardware for 0.9.0 (2026-12-14): the firmware compiles
+(1,105,527 bytes, 84%). `screen.h` is the 0.7.0 file again, byte for
+byte. The simulated-display test, extended for the new way of sending,
+passes: a tick of the counter sends ten bytes with no new setup, an
+unchanged status sends nothing, the whole picture goes out again after
+5 s, and a display that is replugged, or stops answering part-way
+through a small change, gets everything afresh. The password hiding
+still passes its twelve cases.
+
+Checked off the hardware for 0.10.0 (2026-12-14): the firmware compiles
+(1,107,115 bytes, 84%). The simulated-display test passes with the new
+cases: each brightness level sets the display up afresh with its three
+values, brightness 0 turns the display off and sends nothing more even
+when the status changes, coming back on sends the picture as it then
+is, and a flip sends the other two direction commands and the whole
+picture. The rule for dimming and the reading of the commands' numbers
+were tested on Linux as copies of the firmware's functions. `AT$HELP`
+is still 21 lines, which fills a 25-line screen.
+
+Checked off the hardware for 0.11.0 (2026-12-14): the firmware compiles
+(1,109,523 bytes, 84%). The start-up screen as the firmware draws it is
+the chosen design pixel for pixel, and the status screens are unchanged
+from 0.9.0. The simulated-display test passes with the start-up screen
+shown, the status changing behind it, and the change to the status.
+
+Tests on the modem:
+
+1. Power on with the display wired: "Looking for router", then "Ready",
+   with the SSID at the bottom left and the baud rate at the bottom
+   right. The picture is the right way up and not mirrored. Note the
+   panel's colours.
+2. `ATI2` ends with "Display: connected".
+3. Change the terminal's speed: the bottom right follows.
+4. Dial a host: "Dialing...", "Ringing...", "Connecting...", then
+   "Connected" with the call's length counting up, and the host at the
+   top throughout. `ATH`: back to "Ready", with `ATH` at the top left.
+   When the far end ends the call instead, or the dial fails: "Ready"
+   with nothing at the top.
+5. Pull the display's VCC wire during a call and put it back: the
+   picture returns within 5 s and the call is not disturbed.
+6. Power on without the display: the modem works as before, and `ATI2`
+   says "Display: not found".
+7. A ZMODEM transfer with the display attached: no errors and the usual
+   speed, with the call's counter changing the picture every second.
+8. `AT$PASS=` with the real password: the top left shows `AT$PASS=***`.
+9. `ATI2` ends with "Starts:", the number of times the firmware has
+   started and the last six reasons, newest first.
+10. `AT$BRIGHT=1`, `2`, `3`: three levels that can be told apart, with
+    no flicker or uneven rows at the low ones. `AT$BRIGHT=0`: dark;
+    `AT$BRIGHT=3` brings the picture back. Power cycle: the level is
+    kept.
+11. `AT$FLIP=1`: the picture is upside down and not mirrored.
+    `AT$FLIP=0` puts it back.
+12. `AT$DIM=1`, then leave the keyboard alone: after a minute the
+    display dims; a key brings it back at once. During a call longer
+    than a minute it does not dim. `AT$DIM=0` afterwards.
+13. `ATI` shows the copyright line, and `ATI2` the display's settings.
+14. `AT$REBOOT`, or power on: the logo for about 3 seconds, with the
+    version at the bottom left and the copyright line at the bottom
+    right, then the status. Whether the shadows and the tagline can be
+    made out on the real panel.
+15. `ATI` opens with the signature, its lines lined up as on the site,
+    and the whole page fits the screen without scrolling.
+
+Results on the modem (2026-12-14): firmware 0.6.0 was loaded over WiFi
+with the display wired to the breadboard as above (the update tool
+succeeded at the first attempt; the modem answers to
+`compaq-modem.local`, so its IP address need not be looked up). The
+display was reported as working and showing "Ready", all in blue. Not
+reported: the corners, and tests 2 to 8.
+
+The picture is coarser than the WiModem232 Pro's, as seen side by side
+(2026-12-14). The WiModem's screen is a different kind: its maker
+describes it as a full colour 160x80 TFT (cbmstuff forum, 2023-11-17),
+which has more pixels and shades the edges of its letters, where this
+OLED has 128x64 pixels that are each on or off in one colour. Firmware
+cannot close that gap. Matching the WiModem's look means a 160x80
+colour TFT instead. Those are SPI, not I2C, so the display port would
+carry six wires instead of four (3.3V, GND, clock, data, D/C, reset),
+and the firmware would need a second driver and fonts with shading.
+Decided 2026-12-14: the OLED stays, and goes into the final design.
+
+Firmware 0.7.0 on the modem (2026-12-14): after a power cycle the
+display shows "Ready", and the modem answers pings (20 of 20, 14 ms).
+The user then reported that everything works, without saying which
+tests that covers.
+
+Firmware 0.8.0 on the modem (2026-12-14): loaded over WiFi. The modem
+answered pings again 6 seconds after the update finished, without a
+power cycle. The user saw the lights on the display and found the
+screen too crowded.
+
+Firmware 0.9.0 on the modem (2026-12-14): loaded over WiFi, and again
+the modem was back on the network 6 seconds after the update.
+
+Firmware 0.10.0 on the modem (2026-12-14): loaded over WiFi, back on
+the network 6 seconds after the update.
+
+Firmware 0.11.0 on the modem (2026-12-14): loaded over WiFi, back on
+the network 6 seconds after the update.
+
+Firmware 0.11.1 on the modem (2026-12-14): loaded over WiFi, back on
+the network 5 seconds after the update. The signature in the firmware
+was compared with the site's text and is the same. The user then made
+a call with it and reported the dial command staying at the top after
+the disconnect, so the display, the call screens and the return to
+"Ready" work.
+
+Firmware 0.11.2 on the modem (2026-12-14): loaded over WiFi, back on
+the network 5 seconds after the update. Not yet reported: that the top
+is now empty after a disconnect, and the other tests.
+
+**Open problem: the modem did not come back after the 0.7.0 update.**
+The update tool reported success and the modem left the network, as it
+does when it restarts, but it never rejoined: no ping for over ten
+minutes, and the display stayed on "Updating", the picture 0.6.0 drew
+when the update began. Switching the 486c off and on brought it back,
+running 0.7.0. So 0.7.0 starts from power-on; what failed is the
+restart that follows an update, in a state where nothing reached the
+display or the network. The cause is not known. The restart reason that
+`ATI` reports was not read before the power cycle, which erased it. The
+0.5.0 to 0.6.0 update earlier the same day restarted normally; the
+differences this time were that the firmware doing the restart (0.6.0)
+had the display task running, and that the display was lit during the
+restart. Candidates, none tested: a hang in the restart itself; the 5V
+rail dipping when WiFi starts with the display already lit (a brownout
+loop); the display's I2C lines left mid-transfer by the restart. Next
+step: `AT$REBOOT` from a terminal, which is the same kind of restart.
+If the modem comes back, try it again; if it hangs, repeat with the
+display's VCC wire pulled to see whether the display matters. Until
+this is understood, expect to power-cycle after an update.
+
+It did not happen again at the next six updates (0.8.0 to 0.11.2, the
+same day): each time the modem was back on the network 5 or 6 seconds
+after the update, with the display wired and lit as before. So a
+restart with the display lit can work, and the failure is one in seven
+so far, not every time.
+From 0.8.0 the firmware counts its starts and keeps the reasons for the
+last six in flash, where a power cycle does not erase them (`ATI2`,
+"Starts:"). After another hang and power cycle that line tells the
+cases apart: a long run of "brownout", "crash" or "watchdog" means the
+firmware kept starting and failing; a count that went up by one, for
+the power-on alone, means it never started at all.
+
+The baud corner showed 1200 after that power-on, with no terminal
+program running, where 9600 was expected. This is the PC's rate, not a
+fault: the modem has no saved baud rate. It starts at 9600 and within
+about 0.3 s moves to whatever divisor the PC has programmed into the
+16550 (see "Baud rate tracking"), and at that moment COM1 was set to
+1200. It should read 9600 once the terminal program opens the port at
+9600; not yet confirmed.
 
 ---
 
@@ -985,7 +1370,7 @@ handles ISA cycles with wait states (as PicoGUS and PicoMEM do).
 4. **Power** — WiFi TX bursts versus a 350 mA budget
 5. **ESP32 5V tolerance** — every 16550 output goes through 3.3V-powered LVC parts
 6. **Signal integrity** — three ground pins and a fine-pitch connector; keep bus wiring short
-7. **Phone line in the display jack** — an RJ12 in a phone-jack opening invites it; ring voltage would destroy the card
+7. **Display cut-out** — cutting the case's side plastic cannot be undone; settle the display's position, the room behind the plastic and the cable's route to J2 before cutting
 8. **Rear opening not yet measured** — the plate, connector positions and pigtail length all depend on it
 9. **MSPKDRV level on the 486c** — the pin is confirmed to drive the speaker (2026-12-09), but its input level and DC bias are not yet measured; fit the coupling capacitor before leaving it connected
 
@@ -1001,12 +1386,15 @@ handles ISA cycles with wait states (as PicoGUS and PicoMEM do).
 - [x] 5V -> 3.3V buffer for the ESP32 inputs: SN74LVC245AN — on hand
 - [x] ESP32 dev board — on hand: Hosyond 30-pin ESP-WROOM-32 board with
       CP2102. PCB antenna only, so it serves for prototyping
-- [ ] ESP32-WROOM-32U module (U.FL connector) for the final card and the
-      external antenna
+- [ ] ESP32-WROOM-32UE module (U.FL connector, a version without PSRAM)
+      for the final card and the external antenna
+- [ ] The other parts the card schematic adds (regulator, PLCC-44
+      through-hole socket, resistor network, buttons, headers): see
+      `hardware/card/wifimodem-card.pdf`; order once the schematic is agreed
 - [ ] U.FL to RP-SMA bulkhead pigtail and a 2.4 GHz RP-SMA antenna (buy as a matching pair) — deferred
-- [ ] SSD1306 I2C OLED module, 128x64
-- [ ] RJ12 (6P6C) jack, RJ12 cable, a second jack or breakout for the display end
-- [ ] 100 ohm resistors, 4.7K pull-ups and ESD protection diodes for the display lines
+- [x] SSD1306 I2C OLED module, 128x64 — on hand: 0.96" board, 4 pins (GND, VCC, SCL, SDA)
+- [ ] 4-wire cable of about 10 cm from J2 to the display, and its connector (type not decided)
+- [ ] 100 ohm resistors and 4.7K pull-ups for the display lines
 - [ ] Plate material for the phone-jack opening (3D print or sheet metal)
 - [x] 1.8432 MHz oscillator (only if pin 21 has no clock): ECS-100AX-018, 5V DIP-14 can — ordered from Mouser 2026-11-11
 - [x] Address decoder (only if SLOT CS- is not pre-decoded): CD74HCT688EE4, DIP-20 — ordered from Mouser 2026-11-11
