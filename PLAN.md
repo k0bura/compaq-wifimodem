@@ -1302,6 +1302,28 @@ Firmware 0.11.2 on the modem (2026-12-14): loaded over WiFi, back on
 the network 5 seconds after the update. Not yet reported: that the top
 is now empty after a disconnect, and the other tests.
 
+Photos from the user (2026-12-14, taken for the project log on
+sych0.net) show these working on the real hardware:
+
+- The start-up screen, with every part readable on the panel, the
+  5-pixel tagline included, and "v0.11.2" and the copyright line in
+  their corners (test 14).
+- `ATI` on 0.11.1 opening with the signature, its lines lined up, and
+  the whole page on one screen (test 15). The page gives the rate
+  measured on BAUDOUT- as 153590 Hz at 9600 baud, and a signal of
+  -43 dBm.
+- "Ready" with the network's name at the bottom left and 9600 at the
+  bottom right.
+- A BBS's log-in screen on the 486c, in colour.
+
+One photo, of "Connecting...", has no host on the top line. It is most
+likely the camera and not the display: that photo was exposed for
+1/120 s, which is shorter than one refresh of the panel (roughly 11 ms,
+estimated from the controller's settings), and the dark part is the top
+quarter of the screen, as a part-frame capture would give. The other
+photos were exposed for 1/24 to 1/40 s and show whole pictures. Not yet
+confirmed by eye: that the host is on the top line while dialling.
+
 **Open problem: the modem did not come back after the 0.7.0 update.**
 The update tool reported success and the modem left the network, as it
 does when it restarts, but it never rejoined: no ping for over ten
@@ -1339,8 +1361,8 @@ program running, where 9600 was expected. This is the PC's rate, not a
 fault: the modem has no saved baud rate. It starts at 9600 and within
 about 0.3 s moves to whatever divisor the PC has programmed into the
 16550 (see "Baud rate tracking"), and at that moment COM1 was set to
-1200. It should read 9600 once the terminal program opens the port at
-9600; not yet confirmed.
+1200. With the terminal program running at 9600 the corner reads 9600
+(seen in a photo of the display, 2026-12-14).
 
 ---
 
