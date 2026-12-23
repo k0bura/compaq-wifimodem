@@ -9,6 +9,7 @@ Writes next to this script:
     wifimodem-card.kicad_sch    the schematic, one A4 sheet
     wifimodem-card.kicad_pro    project file (only if it does not exist)
     sym-lib-table               points KiCad at the symbol library
+    fp-lib-table                points KiCad at the footprint library
 
 and then, if kicad-cli is on the path, saves both KiCad files in KiCad's
 own format, runs the electrical rules check, compares the netlist with
@@ -22,13 +23,23 @@ checked against the datasheets: TL16C550C (FN package), SN74HCT125,
 SN74LVC245A, ESP32-WROOM-32E/32UE v2.1 (table 3) and LD1117 / LM1117
 (TO-220: 1 ground, 2 output and tab, 3 input).
 
+Every part carries the name of its footprint (FOOTPRINTS below). The
+footprints are in wifimodem-card.pretty, which gen_board.py fills, and
+gen_board.py lays the board out from this schematic's netlist.
+
 Circuit: the breadboard circuit that works in the 486c (PLAN.md, Phases
 0b to 3), with these changes for the card:
   - the 16550 sits in its own PLCC-44 socket, so U1 carries FN pin numbers;
   - a bare ESP32-WROOM-32UE module (U4) replaces the dev board, which adds
     the 3.3 V regulator U5, the reset and boot parts, and J3 for flashing;
   - RN1 holds the 16550's inputs inactive while the ESP32 is in reset;
-  - the speaker network R1/C1/C2 and the display port J2 from PLAN.md.
+  - the speaker network R1/C1/C2 and the display port J2 from PLAN.md;
+  - an antenna jack J4 at the card's rear end, in the place of one of
+    the modem's two telephone jacks, set back so that its barrel ends
+    where their faces were. The module's own antenna connector is on top
+    of the module, so a short cable brings the signal from there to J5;
+  - a status lamp D1 in the other telephone jack's place: an RGB lamp on
+    IO2 (the firmware's WiFi light), IO32 and IO33.
 """
 import os
 import shutil
@@ -41,7 +52,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 NAME = "wifimodem-card"
 LIB = NAME
 REV = "A"
-DATE = "2026-12-14"
+DATE = "2026-12-22"
 
 P = 2.54        # pin pitch
 PL = 3.81       # pin length on the box symbols
@@ -230,6 +241,7 @@ SYM_U3 = box(
     desc="Octal bus transceiver, 5 V tolerant inputs, powered at 3.3 V, DIP-20")
 
 # U4, ESP32-WROOM-32UE. Pin numbers from the module datasheet, table 3.
+# The pins below the ones the breadboard uses. IO32 and IO33 drive the lamp; the rest stay open.
 U4_UNUSED = [(4, "SENSOR_VP", IN), (5, "SENSOR_VN", IN), (8, "IO32", BI), (9, "IO33", BI),
              (13, "IO14", BI), (14, "IO12", BI), (16, "IO13", BI), (23, "IO15", BI),
              (26, "IO4", BI), (29, "IO5", BI), (37, "IO23", BI)]
@@ -303,19 +315,35 @@ SYM_C = two_pin("C", "C", "Capacitor, no polarity", [
 SYM_CP = two_pin("CP", "C", "Electrolytic capacitor, pin 1 positive", [
     rect(-2.286, 1.016, 2.286, 0.508, 0.254, "none"), rect(-2.286, -0.508, 2.286, -1.016, 0.254, "outline"),
     poly([(-1.778, 2.286), (-0.762, 2.286)]), poly([(-1.27, 2.794), (-1.27, 1.778)])], length=2.794)
-_DIODE = [poly([(1.27, 1.27), (1.27, -1.27), (-1.27, 0), (1.27, 1.27)]),
-          poly([(-1.27, 1.27), (-1.27, -1.27)]), poly([(-1.27, 0), (1.27, 0)])]
-SYM_LED = two_pin("LED", "D", "LED, pin 1 cathode", _DIODE + [
-    poly([(-0.508, 1.778), (-1.778, 3.048)], 0.2), poly([(-1.778, 3.048), (-1.143, 2.921)], 0.2),
-    poly([(-1.778, 3.048), (-1.651, 2.413)], 0.2),
-    poly([(0.762, 1.778), (-0.508, 3.048)], 0.2), poly([(-0.508, 3.048), (0.127, 2.921)], 0.2),
-    poly([(-0.508, 3.048), (-0.381, 2.413)], 0.2)], length=2.54, vertical=False)
 SYM_SW = two_pin("SW_Push", "SW", "Push button, normally open", [
     circle(-2.032, 0, 0.508), circle(2.032, 0, 0.508),
     poly([(-2.54, 1.27), (2.54, 1.27)]), poly([(0, 1.27), (0, 3.048)])], half=5.08, length=2.54, vertical=False)
 SYM_JP = two_pin("Jumper_2", "JP", "Two-pin header with a jumper", [
     circle(-1.27, 0, 0.508), circle(1.27, 0, 0.508), arc((-1.27, 1.016), (0, 1.778), (1.27, 1.016))],
     length=2.032, vertical=False)
+
+
+def make_coax(name, desc, side):
+    """A coaxial connector: pin 1 the centre contact, on the left (side -1) or
+    the right (side 1); pin 2 the shell, at the bottom."""
+    s = Symbol(name, "J", desc, names_offset=0, hide_names=True)
+    s.add_gfx(circle(0, 0, 1.778))
+    s.add_gfx(circle(0, 0, 0.508, fill="outline"))
+    s.add_gfx(poly([(side * 2.54, 0), (side * 0.508, 0)]))
+    s.add_pin(1, "In", PAS, side * 5.08, 0, 0 if side < 0 else 180, 2.54)
+    s.add_pin(2, "Ext", PAS, 0, -5.08, 90, 3.302)
+    return s
+
+
+# D1's pins are numbered along its row of leads. Pin 2, the longest lead, is the common
+# cathode on every four-lead lamp of this kind; pin 1 is red; which of pins 3 and 4 is
+# green and which is blue depends on the maker.
+SYM_RGB = box("LED_RGB_common_cathode", "D", 10.16,
+              left=[(0, 1, "A1", PAS), (2, 3, "A3", PAS), (4, 4, "A4", PAS)],
+              right=[(2, 2, "K", PAS)],
+              desc="RGB LED, 5 mm, four leads, common cathode on pin 2")
+SYM_SMA = make_coax("Conn_Coaxial_RP-SMA", "RP-SMA jack, right angle, through-hole: 1 centre contact, 2 shell", -1)
+SYM_UFL = make_coax("Conn_Coaxial_U.FL", "U.FL socket, surface mount: 1 centre contact, 2 shell", 1)
 
 
 def power_symbol(name, gfx, flag=False):
@@ -356,8 +384,8 @@ SYM_RN = make_network()
 SYM_U2 = make_gate()
 SYM_U5 = make_reg()
 
-SYMBOLS = [SYM_J1, SYM_U1, SYM_U2, SYM_U3, SYM_U4, SYM_U5, SYM_J2, SYM_J3, SYM_RN, SYM_R, SYM_C, SYM_CP,
-           SYM_LED, SYM_SW, SYM_JP, SYM_5V, SYM_3V3, SYM_GND, SYM_FLAG]
+SYMBOLS = [SYM_J1, SYM_U1, SYM_U2, SYM_U3, SYM_U4, SYM_U5, SYM_J2, SYM_J3, SYM_SMA, SYM_UFL, SYM_RGB, SYM_RN, SYM_R,
+           SYM_C, SYM_CP, SYM_SW, SYM_JP, SYM_5V, SYM_3V3, SYM_GND, SYM_FLAG]
 
 
 # --------------------------------------------------------------- sheet
@@ -498,7 +526,8 @@ class Sheet:
                 else:
                     out.append("(property %s %s (at %s %s 0) %s)" % (
                         qs(fname), qs(text), num(i["x"]), num(i["y"]), effects(hide=True)))
-            for fname, text in (("Footprint", ""), ("Datasheet", ""), ("Description", sym.desc)):
+            for fname, text in (("Footprint", footprint_of(i["ref"])), ("Datasheet", ""),
+                                ("Description", sym.desc)):
                 out.append("(property %s %s (at %s %s 0) %s)" % (
                     qs(fname), qs(text), num(i["x"]), num(i["y"]), effects(hide=True)))
             for p in sym.pins.get(i["unit"], []):
@@ -517,6 +546,46 @@ XJ1, XU1, XU3, XU4 = 16.51, 69.85, 130.81, 185.42   # left pin ends
 
 def row(r):
     return round(Y0 + r * P, 2)
+
+
+# ---------------------------------------------------------- footprints
+# Reference -> footprint in wifimodem-card.pretty. All but four are copies
+# from KiCad's own library; EOS_Receptacle_2x25_P1.27mm,
+# ESP32-WROOM-32UE_SolderHole, LED_D5.0mm-4_RGB_BentLeads and
+# SMA_Amphenol_901-143_Horizontal_NoEdge are written by gen_board.py.
+_R = "R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
+_R7 = "R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal"
+_C = "C_Disc_D5.0mm_W2.5mm_P5.00mm"
+FOOTPRINTS = {
+    "J1": "EOS_Receptacle_2x25_P1.27mm",
+    "U1": "PLCC-44_THT-Socket",
+    "U2": "DIP-14_W7.62mm_Socket",
+    "U3": "DIP-20_W7.62mm_Socket",
+    "U4": "ESP32-WROOM-32UE_SolderHole",
+    "U5": "TO-220-3_Horizontal_TabDown",
+    "J2": "PinHeader_1x04_P2.54mm_Horizontal",
+    "J3": "PinHeader_2x03_P2.54mm_Vertical",
+    "JP1": "PinHeader_1x02_P2.54mm_Vertical",
+    "RN1": "R_Array_SIP7",
+    "R1": _R, "R8": _R, "R9": _R,
+    "R2": _R7, "R3": _R7, "R4": _R7, "R5": _R7,     # leads bent closer: they stand in a narrow column
+    "R10": _R7, "R11": _R7,
+    "J4": "SMA_Amphenol_901-143_Horizontal_NoEdge", # the plain right-angle through-hole jack, not the long
+                                                    # bulkhead one: four legs on a 5.08 mm square round the pin.
+                                                    # Amphenol RF 132136RP's drawing asks for these very holes
+    "J5": "U.FL_Hirose_U.FL-R-SMT-1_Vertical",
+    "C1": _C, "C2": _C, "C3": _C, "C4": _C, "C5": _C, "C8": _C, "C9": _C, "C10": _C,
+    "C6": "CP_Radial_D10.0mm_P5.00mm",     # the 470 uF on hand: 10 mm can, 5 mm lead pitch (taken from
+                                            # distributors' figures for Vishay's 470 uF 25 V radials; not measured)
+    "C7": "CP_Radial_D6.3mm_P2.50mm",
+    "D1": "LED_D5.0mm-4_RGB_BentLeads",
+    "SW1": "SW_PUSH_6mm", "SW2": "SW_PUSH_6mm",
+}
+
+
+def footprint_of(ref):
+    name = FOOTPRINTS.get(ref, "")
+    return LIB + ":" + name if name else ""
 
 
 def build():
@@ -617,7 +686,7 @@ def build():
         s.wire((x, y), (x, y + P))
     s.wire((g[0][0], g[0][1] + P), (g[3][0], g[3][1] + P))
     s.power(SYM_GND, (g[1][0] + g[2][0]) / 2, g[0][1] + P)
-    s.nc(*[pin("U4", n) for n, _, _ in U4_UNUSED])
+    s.nc(*[pin("U4", n) for n, name, _ in U4_UNUSED if name not in ("IO32", "IO33")])
 
     # speaker: IO25 (DAC1) - R1 - C2 - slot pin 25, C1 to ground between them
     x, y = pin("U4", 10)
@@ -664,15 +733,46 @@ def build():
         x, y = pin("U4", n)
         s.wire((x, y), (x + P, y))
         s.label(name, x + P, y)
-    # IO2: the firmware's "WiFi connected" light
+    # the status lamp at the rear edge: IO2, the firmware's "WiFi connected" light, drives one
+    # colour as it drove the single light before; IO32 and IO33 are there for the other two
     x, y = pin("U4", 24)
-    s.wire((x, y), (x + 5.08, y))
-    s.horiz(SYM_R, "R9", "1k", x + 8.89, y, split=2.2)
-    s.wire((x + 12.7, y), (x + 15.24, y))
-    s.place(SYM_LED, "D1", "WIFI", x + 19.05, y, rot=180, fields=[
-        ("Reference", x + 16.9, y - 2.6, None), ("Value", x + 21.6, y - 2.6, None)])
-    s.wire((x + 22.86, y), (x + 25.4, y))
-    s.power(SYM_GND, x + 25.4, y)
+    xr, xd = x + 19.05, x + 34.29
+    s.place(SYM_RGB, "D1", "RGB", xd, y - 5.08, fields=[
+        ("Reference", xd - 5.0, y - 8.9, "left bottom"), ("Value", xd - 0.6, y - 8.9, "left bottom")])
+    for n, ref, value, yy, name in ((1, "R10", "1k", y - 5.08, "IO32"), (3, "R9", "220R", y, None),
+                                    (4, "R11", "220R", y + 5.08, "IO33")):
+        px, py = pin("D1", n)
+        assert abs(py - yy) < 1e-6, (n, py, yy)
+        s.horiz(SYM_R, ref, value, xr, yy, split=3.0)
+        s.wire((xr + 3.81, yy), (px, py))
+        if name:
+            s.wire((xr - 7.62, yy), (xr - 3.81, yy))
+            s.label(name, xr - 7.62, yy)
+        else:
+            s.wire((x, y), (xr - 3.81, yy))
+    px, py = pin("D1", 2)
+    s.wire((px, py), (px + 2.54, py), (px + 2.54, py + 3.81))
+    s.power(SYM_GND, px + 2.54, py + 3.81)
+    for n, name in ((8, "IO32"), (9, "IO33")):
+        px, py = pin("U4", n)
+        s.wire((px, py), (px + P, py))
+        s.label(name, px + P, py)
+
+    # ---------------- antenna: from J5 to the jack at the rear edge
+    xu, xs, ya = 238.76, 264.16, 99.06
+    s.text("ANTENNA", 233.68, 84.6, 1.5, bold=True)
+    s.text("A U.FL to U.FL cable joins the", 233.68, 88.0, 1.1)
+    s.text("connector on top of U4 to J5.", 233.68, 89.9, 1.1)
+    s.place(SYM_UFL, "J5", "U.FL", xu, ya, fields=[
+        ("Reference", xu - 2.3, ya - 5.6, None), ("Value", xu - 2.3, ya - 3.4, None)])
+    s.place(SYM_SMA, "J4", "RP-SMA", xs, ya, fields=[
+        ("Reference", xs + 2.3, ya - 5.6, None), ("Value", xs + 2.3, ya - 3.4, None)])
+    s.wire(pin("J5", 1), pin("J4", 1))
+    s.label("ANT", xu + 7.62, ya)
+    for ref in ("J5", "J4"):
+        x, y = pin(ref, 2)
+        s.wire((x, y), (x, y + 2.54))
+        s.power(SYM_GND, x, y + 2.54)
 
     # ---------------- power
     y5, yg, yc = 134.62, 154.94, 144.78
@@ -800,9 +900,16 @@ NOTES = [
     "    out of the machine: it feeds the programmer's",
     "    5 V to +5V.",
     "7. RN1 holds U1's inputs inactive while U4 is",
-    "    in reset. D1 lights while WiFi is connected.",
+    "    in reset. D1 is a four-lead RGB lamp, common",
+    "    cathode on pin 2, lying on the card with its",
+    "    leads bent, its tip at the rear edge. The colour",
+    "    on pin 3 lights while WiFi is connected (IO2).",
     "8. R1, C1, C2 are the PLAN.md values. The",
     "    breadboard runs with 100 nF in series only.",
+    "9. J4: right-angle through-hole RP-SMA jack of",
+    "    the plain kind, not the long bulkhead kind:",
+    "    Amphenol RF 132136RP or TE/Linx",
+    "    CONREVSMA002. Its shell is card ground.",
 ]
 
 
@@ -824,6 +931,9 @@ def main():
     with open(os.path.join(HERE, "sym-lib-table"), "w") as f:
         f.write("(sym_lib_table\n  (version 7)\n  (lib (name \"%s\")(type \"KiCad\")(uri \"${KIPRJMOD}/%s.kicad_sym\")"
                 "(options \"\")(descr \"Symbols for the WiFi modem card\"))\n)\n" % (LIB, NAME))
+    with open(os.path.join(HERE, "fp-lib-table"), "w") as f:
+        f.write("(fp_lib_table\n  (version 7)\n  (lib (name \"%s\")(type \"KiCad\")(uri \"${KIPRJMOD}/%s.pretty\")"
+                "(options \"\")(descr \"Footprints for the WiFi modem card\"))\n)\n" % (LIB, NAME))
     pro = os.path.join(HERE, NAME + ".kicad_pro")
     if not os.path.exists(pro):
         with open(pro, "w") as f:

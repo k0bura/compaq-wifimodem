@@ -245,10 +245,20 @@ def check(path):
     # pull-ups on the UART inputs the ESP32 drives
     for p, u1 in ((2, 11), (3, 40), (4, 42), (5, 43)):
         same(("RN1", p), ("U1", u1))
-    # WiFi light: IO2 - R9 - D1 anode, cathode to ground
-    led = net_of[("D1", "2")]
-    across("R9", net_of[u4("IO2")], led)
-    on("GND", ("D1", 1))
+    # antenna: J5's centre contact to J4's and to nothing else, both shells to ground
+    on("ANT", ("J4", 1), ("J5", 1))
+    if sum(1 for v in net_of.values() if v == "ANT") != 2:
+        errors.append("ANT should join J4.1 and J5.1 and nothing else")
+    on("GND", ("J4", 2), ("J5", 2))
+    # status lamp: IO2 - R9 - D1 pin 3 as the WiFi light, IO32 - R10 - pin 1, IO33 - R11 - pin 4,
+    # the common cathode (pin 2) to ground
+    for io, res, lead in (("IO2", "R9", 3), ("IO32", "R10", 1), ("IO33", "R11", 4)):
+        across(res, net_of[u4(io)], net_of[("D1", str(lead))])
+        for end in (u4(io), ("D1", lead)):
+            n = net_of[(end[0], str(end[1]))]
+            if sum(1 for v in net_of.values() if v == n) != 2:
+                errors.append("%s.%s should reach %s and nothing else" % (end[0], end[1], res))
+    on("GND", ("D1", 2))
     # display port: J2 in the OLED module's pin order (1 GND, 2 VCC, 3 SCL, 4 SDA),
     # each line pulled up and behind its series resistor
     for sig, gpio, pull, series, j2 in (("SDA", "IO21", "R4", "R2", 4), ("SCL", "IO22", "R5", "R3", 3)):
@@ -263,7 +273,7 @@ def check(path):
     # pins that must stay open
     for p in (17, 18, 19, 20, 21, 22, 32):
         alone("U4", p)
-    for name in ("SENSOR_VP", "SENSOR_VN", "IO32", "IO33", "IO14", "IO12", "IO13", "IO15", "IO4", "IO5", "IO23"):
+    for name in ("SENSOR_VP", "SENSOR_VN", "IO14", "IO12", "IO13", "IO15", "IO4", "IO5", "IO23"):
         alone(*u4(name))
     for p in (1, 12, 23, 34):
         alone("U1", p)

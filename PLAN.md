@@ -306,31 +306,154 @@ covers every sound the modem makes.
 ### Rear panel: antenna and status display
 
 The case has an opening for the original modem's two phone jacks. The
-card reuses it for an external WiFi antenna. The status display does
-not use the opening: it sits in a cut-out in the case's side plastic,
-near the card (decided 2026-12-14; before that it was to be an external
-box on a cable from a jack in the opening). The opening's dimensions
-and its position relative to the card have not been measured yet;
-measure both before designing the plate or choosing a pigtail length.
+card reuses it: an antenna jack stands where one telephone jack was and
+a status lamp where the other was (decided 2026-12-22). The status
+display does not use the opening: it sits in a cut-out in the case's
+side plastic, near the card (decided 2026-12-14; before that it was to
+be an external box on a cable from a jack in the opening).
+
+What is known of the opening (2026-12-23):
+
+- The front of the modem's two-jack block is 25 mm wide (the user's
+  calipers, 2026-12-23) and runs from 21.4 to 46.4 mm from the card's
+  far edge, with the wall between the two jacks at 33.9 mm, so the two
+  openings' centre lines are 27.65 and 40.15 mm from the far edge. The
+  46.4 mm end is from two photos of the modem taken from the rear, in
+  which the card's rear edge shows on both sides of the jacks; the user
+  laid the modem on a print and found that end right (2026-12-23). The
+  same photos had the other end at 20.4 mm, 1 mm too far out, which put
+  the antenna jack 0.5 mm too near the far edge for a day.
+- The telephone jacks end about level with the card's rear edge: their
+  faces are between 0 and 1.3 mm past it. That is from the same two
+  photos and is not yet checked against the modem.
+- The outside of the machine's back is about 5 mm beyond the jacks'
+  faces (the user's figure), and a sliding door there covers the
+  openings. The door has to shut when the antenna is unscrewed
+  (the user, 2026-12-22), so nothing fixed to the card may reach
+  farther back than the telephone jacks did.
+- The opening in the machine's back is 14 mm high and 25 mm wide (the
+  user's measurement, 2026-12-23): one opening for both jacks, as wide
+  as the jack block's front. The user's antenna, with the plastic
+  knuckle it is screwed on by, fills one jack's half of it, 12.5 mm
+  wide, so the antenna jack's barrel has to be in the middle of that
+  half (the user, 2026-12-23).
+- Not measured: where the opening is in height against the card, the
+  knuckle's diameter, and where the door runs within those 5 mm.
+
+A first placement on 2026-12-22 had the jack's barrel 15 mm and the
+lamp 9 mm past the rear edge, from an overhang of "about 7 mm" read off
+the top-view photos. That figure was wrong: the photos were taken with
+the phone's wide lens from about 10 cm, and a 12 mm tall jack block
+leans outward by several millimetres in such a picture. Read heights
+and overhangs from the rear and side views, not from the top views.
 
 **Antenna**
 
 - Use an ESP32 module with a U.FL (IPEX) antenna connector instead of a
   PCB antenna: ESP32-WROOM-32U, or the DevKitC-32U dev board. A PCB
   antenna inside the case would sit behind the machine's shielding.
-- A short U.FL to RP-SMA bulkhead pigtail carries the signal to the
-  opening. A standard 2.4 GHz RP-SMA antenna screws on from outside.
-- A bulkhead RP-SMA needs a round hole of about 6.5 mm. A small plate
-  (3D-printed or sheet metal) covers the phone-jack opening and holds the
-  connector. Fix the plate to the card so the assembly slides in as one
-  piece, as the original modem did.
-- The plate must take the antenna's leverage. The U.FL socket takes no
-  strain and is rated for only a few dozen matings.
-- With a metal plate the connector shell joins card ground to chassis
-  ground at that point. Check it with a multimeter so it is a known
-  connection.
-- Not chosen: an edge-mount SMA soldered to the card. It needs a 50-ohm
-  trace from the module to the connector, for no gain over the pigtail.
+- The antenna jack is on the card (decided 2026-12-22; until then it
+  was to be a U.FL to RP-SMA bulkhead pigtail held by the plate alone):
+  J4, a right-angle through-hole RP-SMA jack of the plain kind, with
+  four legs on a 5.08 mm square and a barrel of about 8 mm: Amphenol
+  RF 132136RP, or TE/Linx CONREVSMA002 (both drawings read
+  2026-12-23, see below).
+  The long bulkhead kind (Amphenol RF 132203RP, barrel 15 mm) was on
+  the card for a few hours on 2026-12-22 and reached far out of the
+  machine's back.
+- J4 stands in the place of the telephone jack nearer the far edge, on
+  that jack's centre line exactly (27.65 mm from the far edge; until
+  2026-12-23 it was 0.1 mm off, on the router's lattice), and is set back
+  onto the card: its pin is 11.2 mm from the rear edge, so that its
+  barrel ends 0.4 mm past the edge (0.5 mm with the Linx part), where
+  the telephone jack's face was. The antenna's nut then sits inside
+  the machine's back and the
+  antenna itself sticks out; with the antenna off, nothing is in the
+  door's way.
+- The card is whole under the barrel, and the antenna screws straight
+  onto the jack. A cut-out was there from 2026-12-22 (6.7 mm deep,
+  12.5 mm wide at the end) for the antenna's nut; the user had it
+  taken out on 2026-12-23, when the jack's drawings had been read: the
+  barrel's centre line is 6.4 mm over the card (6.6 mm with the Linx
+  part), so a 5/16 in hexagon nut, 9.2 mm across its corners, clears
+  the card by 1.8 mm, and anything up to 12.7 mm across clears it.
+  The margin for the user's antenna is thin: a knuckle that fills
+  12.5 mm leaves 0.1 mm, its diameter has not been measured, and the
+  drawing's tolerances allow the barrel's height about half a
+  millimetre either way. So where the cut-out was (from 4.5 mm in
+  front of the jack's pin to the rear edge, 12.5 mm wide) the card
+  carries no tracks and no parts, only ground copper, and a cut-out
+  can still be filed there.
+- In height the barrel is in the middle of the 14 mm opening if the
+  card's top side is 0.6 mm above the opening's lower edge (0.4 mm
+  with the Linx part). That is not measured. If the telephone jacks,
+  12 to 13 mm high on the card, stood wholly inside the same opening,
+  the card's top side is between 0 and 2 mm above that edge. The jack
+  can be raised with a shim under its body (its legs are 3.9 mm long);
+  it cannot be lowered.
+- The footprint is KiCad's for Amphenol's 901-143, a plain SMA jack of
+  this shape. Both parts' drawings were read on 2026-12-23 (Amphenol
+  drawing 132136RP.DWG rev B; Linx drawing CONREVSMA002 rev D; the
+  user downloaded them, the makers' pages refuse to be fetched), and
+  both fit it:
+
+  | | Footprint | 132136RP | CONREVSMA002 |
+  |---|---|---|---|
+  | Legs | holes 1.7 mm on a 5.08 mm square | 1.02 mm square on a 5.08 mm square; the drawing's own holes are 1.7 mm | 1.00 mm square on a 5.10 mm square; its holes 1.5 mm |
+  | Centre pin | hole 1.5 mm | 1.27 mm; its hole 1.5 mm | 1.25 mm; its hole 1.4 mm |
+  | Body | KiCad's draws a board edge 4.5 mm in front of the pin; left out here | 7.00 mm square, so 3.5 mm in front of the pin | 7.00 mm square |
+  | Pin to the barrel's end | | 11.6 mm (15.10 mm overall) | 11.7 mm (15.20 mm overall) |
+  | Barrel's centre line over the card | | 6.4 mm (6.36) | 6.6 mm |
+  | Top of the body over the card | | 9.9 mm | 10.0 mm |
+  | Legs and pin under the body | | 3.9 mm | 3.9 mm |
+
+  The Amphenol part is the first choice: its drawing asks for exactly
+  the footprint's holes. The Linx part's legs are 0.02 mm farther
+  apart, far less than the play in the holes. Both are 1/4-36 threaded
+  with the RP-SMA contact. On a 1.6 mm
+  card the legs and the pin stand 2.3 mm out of the solder side: trim
+  them (see "Card board", the room under the solder side).
+- The module's antenna connector is a U.FL on top of the module, so the
+  card also has a U.FL socket, J5 (Hirose U.FL-R-SMT-1, the one
+  surface-mount part besides the module), 10 mm from J4 toward the far
+  edge, and a short U.FL to U.FL cable joins the module to it. The
+  track from J5 to J4 is 8.6 mm long and 1.2 mm wide with ground on both
+  sides of it and on the other side of the board. At that length its
+  width matters little.
+- This jack has no nut of its own, so a plate over the opening cannot
+  be clamped by it, and the antenna's leverage goes into the jack's
+  five solder joints. The user's antenna fills its half of the opening,
+  which leaves little or no room for a printed piece round it; a piece
+  in the lamp's half has to stay clear of the door.
+- The jack's shell is card ground. If anything metal joins it to the
+  chassis, check that with a multimeter so it is a known connection.
+
+**Status lamp**
+
+- D1, a 5 mm RGB lamp with four leads and a common cathode, in the
+  other telephone jack's place (decided 2026-12-22), 0.3 mm from that
+  jack's centre line (40.5 mm from the far edge; the line falls midway
+  between two points of the router's lattice). Its leads are bent a right
+  angle so that it lies on the card and points to the rear, its tip
+  about level with the rear edge (0.4 mm past it on the drawing), where
+  the telephone jack's face was. How far it reaches, and how high over
+  the card it lies, is set when the leads are bent.
+- A right-angle light pipe over a surface-mount lamp was the other way
+  to do it; the bent lamp needs no special part and is through-hole
+  like the rest.
+- It replaces the single WiFi light the first schematic had. GPIO2,
+  which the firmware already lights while WiFi is connected, drives the
+  colour on pin 3 through 220 ohm, so the lamp works as that light with
+  the firmware as it is. GPIO32 drives pin 1 (red, 1K) and GPIO33 pin 4
+  (220 ohm). Pin 2, the longest lead, is the cathode. Which of pins 3
+  and 4 is green and which is blue differs between makers: check the
+  lamp, and let the firmware name them.
+- Firmware for the colours is still to write. All three pins can do
+  PWM.
+- To check on the bench before trusting the values: green and blue want
+  about 3 V, so from a 3.3 V pin they get little current (about 1 to
+  2 mA with 220 ohm) and may be dim. Lower the two resistors if so; red
+  has room to spare.
 
 **Status display**
 
@@ -399,10 +522,20 @@ measure both before designing the plate or choosing a pigtail length.
   seats in a Proto-Advantage SBBTH127P board (1.27 mm grid, 0.64 mm
   plated holes, 1.0 mm pads). Use 0.65 mm finished holes and 1.0 mm pads.
 - **Mounting side and numbering:** on the modem the receptacle body is
-  on the bottom side and the J4 silkscreen is on the top side. Seen from
-  the top side, odd pins are the row farther from the board edge and
-  even pins the row nearer the edge. Copy this arrangement exactly and
-  the numbering comes out right.
+  on the top side, the side with the J4 silkscreen, the PLCC socket and
+  the phone jacks (`reference/photos/modem-top-both-connectors.jpg`).
+  Seen from the top side with the J4 edge at the bottom, pins 1 and 2
+  are at the left (the J1 end) and 49 and 50 at the right (the jack
+  end); odd pins are the row farther from the board edge and even pins
+  the row nearer the edge. Copy this arrangement exactly, with the body
+  on the same side, and the numbering comes out right. With the body on
+  the other side every pin lands on a wrong contact.
+  Corrected 2026-12-21: until then this file said the body is on the
+  bottom side, and the breakout's silkscreen and `gen_breakout.py` still
+  say so ("TOP SIDE - RECEPTACLE ON BOTTOM"). The breakout has the
+  modem's hole pattern as seen from its lettered side, and it works, so
+  its receptacle must be on the lettered side. That is worked out, not
+  seen: look at the breakout to confirm it.
 - **Edge distance:** 2.55 mm (in effect 0.1") from the board edge to the
   centre of the J4 hole row nearest the edge, measured on the modem. The
   second row is then 3.82 mm from the edge. This sets the receptacle's
@@ -422,10 +555,10 @@ measure both before designing the plate or choosing a pigtail length.
 - For Phase 0b, short wires (under 10 cm) from the header to the 16550,
   in its PLCC-to-DIP adapter on a breadboard, are acceptable for a first
   test.
-- Final: custom card PCB with the receptacle on the bottom edge, the 16550
-  and glue logic beside it, the ESP32 module above, and a mounting point
-  for the Torx standoff next to J22. Schematic: `hardware/card/` (see
-  Phase 4).
+- Final: custom card PCB with the modem's outline, its three mounting
+  points and its receptacle position: the 16550 and the glue logic above
+  the receptacle, the ESP32 module at the jack end. Schematic and board:
+  `hardware/card/` (see "Card board" in Phase 4).
 
 ---
 
@@ -957,8 +1090,11 @@ Tests on the 486c:
 
 ## Phase 4: Polish
 
-- Final card PCB in the original modem's form factor, with the shield mounting
-- Rear plate for the phone-jack opening carrying the RP-SMA bulkhead
+- Final card PCB in the original modem's form factor, with the shield mounting.
+  First layout 2026-12-21, on measurements from photos (see "Card board" below)
+- A printed piece for the lamp's half of the phone-jack opening (the
+  antenna fills the other half), clear of the sliding door (see "Rear
+  panel: antenna and status display")
 - OLED status display in the case's side plastic: I2C driver, status
   screen, and firmware that tolerates the display being absent or
   unplugged while running.
@@ -978,11 +1114,21 @@ It is the breadboard circuit, with these changes:
   regulator is now), a reset button, a boot button, and a 6-pin header
   for flashing on the bench. The card has no USB, so the rule about
   never connecting USB while slot-powered becomes: fit the bench power
-  jumper only with the card out of the machine.
+  jumper only with the card out of the machine. A USB connector for
+  flashing was considered again on 2026-12-21 and left off: there is
+  room for one, but it could not be reached with the card in the
+  machine, it needs a surface-mount bridge chip, it brings back the
+  5 V back-feed hazard, and updates over WiFi and the header J3 (pins
+  in the order of an ESP-Prog's program header) already cover it.
 - Six 10K pull-ups to 3.3V (one SIP network) hold SIN, CTS-, DCD- and
   RI- inactive while the ESP32 is in reset, and pull up EN and GPIO0.
-- An LED on GPIO2, which the firmware already lights while WiFi is
-  connected.
+- A status lamp, D1: an RGB lamp at the rear end on GPIO2, GPIO32 and
+  GPIO33 (2026-12-22; the first version had a single LED on GPIO2,
+  which the firmware already lights while WiFi is connected). See "Rear
+  panel: antenna and status display".
+- An antenna jack, J4, and a U.FL socket, J5, joined by the net ANT
+  (2026-12-22). J4 is the plain right-angle kind, not the long bulkhead
+  kind.
 - Every part except the module is through-hole, for easy soldering: the
   16550 in a PLCC-44 socket, the 74HCT125 and 74LVC245A in DIP.
 
@@ -992,8 +1138,126 @@ It is the breadboard circuit, with these changes:
   had 3.3V, SDA, SCL, GND and a 1N4148 from each line to each rail).
 
 The regulator, the pull-ups, the buttons and the flashing header are
-proposals and are not tested. The board outline, hole positions and height limits
-wait on measurements of the original modem.
+proposals and are not tested.
+
+### Card board
+
+`hardware/card/wifimodem-card.kicad_pcb` (first version 2026-12-21;
+antenna jack and status lamp added 2026-12-22 and set back onto the
+card the same day; on 2026-12-23 moved to the caliper figure, the
+antenna jack put exactly on its centre line, the cut-out under it taken
+out again, and the silkscreen reduced to labels with the author's
+line; not ordered, not built),
+made by `gen_board.py` from the schematic's netlist. Pictures:
+`wifimodem-card-top.png` and `-bottom.png`.
+
+- **Outline:** the modem's, 88.0 x 64.6 mm, with its three mounting
+  points and the receptacle where the modem's J4 is. All of that was
+  measured from photos of the modem beside a ruler and is good to about
+  0.5 mm (table in the slot reference file, "Board dimensions"). The
+  user printed `wifimodem-card-1to1.pdf` at full size, measured it
+  against the modem and found it good (reported 2026-12-22). That print
+  did not show the two things added since, the antenna jack and the
+  lamp, which are where the modem's two telephone jacks were. Where
+  those jacks are along the rear edge is from two rear views and the
+  user's calipers (see "Rear panel: antenna and status display"): the
+  user checked a second print against the modem on 2026-12-23, found
+  the jacks' mating-side end right and the antenna jack a little too
+  near the far edge, and gave the jacks' width, 25 mm. The print draws
+  the line of the jacks' faces with its two ends and the wall between
+  the jacks, the line of the machine's back 5 mm beyond, and both
+  centre lines. How far the jacks' faces are past the rear edge is
+  still from photos alone. The figures are the constants under MEASURED
+  in `gen_board.py`.
+- **No cut-out:** the rear edge is straight, as the modem's is. Under
+  the antenna jack's barrel, 6.7 mm in from the rear edge and 21.4 to
+  33.9 mm from the far edge, the card has no tracks and no parts, so
+  that a cut-out can be filed if the antenna's knuckle touches the
+  card (see "Rear panel: antenna and status display").
+- **Silkscreen:** labels only, no instructions (the user, 2026-12-23):
+  the card's name, revision and date, part references, pin names and
+  the slot's end pin numbers. "J1 BODY ON THIS SIDE" and the solder
+  side's two lines ("faces the shield", "all parts on the other side")
+  are gone; the receptacle's outline on the component side still shows
+  where its body goes. The author's line, "(C) 2026 Jeff Mills" as in
+  the firmware, is under the name on both sides. The firmware's ASCII
+  signature was on the solder side for a few hours on 2026-12-23
+  (50 x 7.5 mm along the far edge; the component side has no room for
+  it); the user had it taken off again.
+- **Sides:** every part is on the top side, the receptacle's body too,
+  as on the modem. In the machine the top side faces the outer wall and
+  the solder side faces the shield and the card cage.
+- **Placement:** the 16550's socket above the receptacle, where the
+  modem has its own PLCC socket; the 74HCT125 above it and the 74LVC245A
+  to its right; the module in the middle with its antenna connector
+  toward the rear; behind it at the rear end the antenna jack J4 in
+  the place of the telephone jack nearer the far edge (centre line
+  27.65 mm from the far edge, 36.95 mm from the mating edge), the U.FL
+  socket J5 beside it toward the far edge, and the lamp D1 in the
+  place of the other jack (centre line 40.5 mm from the far edge,
+  24.1 mm from the mating edge), with its resistor R9 between the two
+  and R10 and R11 toward the mating edge; the display's two series
+  resistors left of the module and its two pull-ups under the lamp;
+  the regulator
+  lying flat above the module on a 3.3 V
+  copper area (its tab is the 3.3 V output, so a screw and nut through
+  the tab are at 3.3 V: the solder side keeps ground copper away from
+  the hole); the display header J2 at the middle of the far edge, a
+  right-angle header whose plug lies flat over the board; the buttons,
+  the flashing header and the bench power jumper at the lower right.
+- **Mounting points:** 3.2 mm plated holes in 5.6 mm ground pads. The
+  thread of the modem's screws and standoffs is not known; 3.2 mm clears
+  M2.5, 4-40 and M3.
+- **Tracks:** two layers, found by the router in `gen_board.py`: 0.24 mm
+  tracks (0.5 mm for 5V, 3.3V and ground), 0.2 mm clearance, 0.6 mm vias
+  with 0.3 mm holes, ground poured on both sides. The even slot pins
+  the card uses (2, 4, 6, 8, 10, 12, 18 and 20) leave through the strip
+  between the pads and the mating edge, as on the breakout, at 0.2 mm
+  width. The antenna track is drawn by rule, not by the router: from
+  J4's pin on the solder side, because the jack's metal body lies on
+  the component side there, through one larger via to J5's pad.
+- **Checks (2026-12-22):** KiCad's rule check finds nothing, no pad is
+  left unconnected, and the board's nets match the schematic's. The
+  schematic in turn matches the breadboard wiring (`check_netlist.py`).
+  These checks say nothing about fit in the machine.
+
+Not known, and to settle before ordering:
+
+- Whether the jack and the lamp meet the rear opening in height. The
+  opening is 14 mm high and 25 mm wide, and the antenna jack is in the
+  middle of its half of that width. Its barrel's centre line is 6.4 mm
+  over the card (its drawing); where the opening's lower edge is
+  against the card's top side is not measured, and neither is the
+  antenna knuckle's diameter (see "Rear panel: antenna and status
+  display"). How far the telephone jacks' faces are past the rear edge
+  is from photos.
+- The room over the top side. The tallest parts are the two
+  electrolytics (C6 about 13 mm, C7 about 11 mm), the PLCC socket and
+  J2 with its plug. The modem's own PLCC socket is at the same place;
+  its jack block, about 12 to 13 mm high, was the tallest thing on it
+  (the antenna jack is 9.9 mm high).
+  Lay C6 and C7 on their sides if the wall is closer than that.
+- The room under the solder side: the shield is about 5 mm away (from
+  the photos), so trim the leads and keep a screw through the
+  regulator's tab short, or leave it out. The antenna jack's legs come
+  2.3 mm out of a 1.6 mm card untrimmed.
+- C6's size. Its footprint is for a 10 mm can with leads 5 mm apart,
+  which is what distributors list for Vishay's 470 uF 25 V radial
+  capacitors; the one on hand (MAL219056471E3) was not found in a list
+  and has not been measured.
+- Whether the shield's standoffs want ground. The two pads on the far
+  edge join the shield to the card's ground, as the mounting pads of the
+  modem appear to.
+- The modem's edges have three pairs of shallow bites, about 1.4 mm
+  deep: far edge about 8 to 17 mm and 60 to 71 mm from the J1 end,
+  mating edge about 42 to 53 mm. They look like the break-off points of
+  the maker's panel and are not copied. If the shield or the machine
+  turns out to reach into one of them, file the card to match: only
+  ground copper is near those edges.
+
+The files for a board maker are not in the repository. Make them, once
+the points above are settled, with `/usr/bin/python3 gen_board.py --fab`
+(Gerber and drill files in `fab/` and `wifimodem-card-gerbers.zip`).
 
 ### Status display
 
@@ -1163,6 +1427,10 @@ take ten more wires, and the card has nine spare outputs. To check
 first if this is taken up: whether the RGB LED's blue and green are
 bright enough from 3.3V, and the extra current against the slot's 350
 mA.
+
+One RGB lamp did go on the card on 2026-12-22, at the rear end and not
+beside the screen: see "Rear panel: antenna and status display". The
+question about blue and green from 3.3V applies to it.
 
 Display settings (firmware 0.10.0, 2026-12-14), each saved in flash as
 soon as it is given, like `AT$PORT`:
@@ -1504,13 +1772,14 @@ handles ISA cycles with wait states (as PicoGUS and PicoMEM do).
 
 1. **486c slot may differ from the LTE Lite slot** — signal directions, COMMCLK and SLOT CS- pre-decode all rest on this; Phase 0a checks it
 2. **IOEN- behaviour** — undocumented; the original modem leaves pin 49 unconnected and the card copies that, with a driven buffer as the fallback if reads return `FF`
-3. **Pin numbering and orientation** — odd/even per the modem silkscreen, but check ground/+5V pads before ordering a PCB; a mirrored footprint puts +5V on signal pins
+3. **Pin numbering and orientation** — odd/even per the modem silkscreen, but check ground/+5V pads before ordering a PCB; a mirrored footprint puts +5V on signal pins. The receptacle's body goes on the top side (see "Physical connection")
 4. **Power** — WiFi TX bursts versus a 350 mA budget
 5. **ESP32 5V tolerance** — every 16550 output goes through 3.3V-powered LVC parts
 6. **Signal integrity** — three ground pins and a fine-pitch connector; keep bus wiring short
 7. **Display cut-out** — cutting the case's side plastic cannot be undone; settle the display's position, the room behind the plastic and the cable's route to J2 before cutting
-8. **Rear opening not yet measured** — the plate, connector positions and pigtail length all depend on it
+8. **Antenna in the rear opening** — the opening is 14 mm by 25 mm and the user's antenna fills one jack's half of it; the jack is in the middle of that half across, but in height its barrel is 6.4 mm over the card and where the opening is against the card is not measured. A knuckle of 12.5 mm also clears the card by only 0.1 mm; a cut-out can be filed there (see "Rear panel: antenna and status display")
 9. **MSPKDRV level on the 486c** — the pin is confirmed to drive the speaker (2026-12-09), but its input level and DC bias are not yet measured; fit the coupling capacitor before leaving it connected
+10. **Card outline measured from photos** — outline, mounting points and receptacle position are good to about 0.5 mm; the user checked a full-size print against the modem and found it good (2026-12-22). Fit in the machine is not checked (see "Card board" in Phase 4)
 
 ## Shopping List
 
@@ -1529,11 +1798,18 @@ handles ISA cycles with wait states (as PicoGUS and PicoMEM do).
 - [ ] The other parts the card schematic adds (regulator, PLCC-44
       through-hole socket, resistor network, buttons, headers): see
       `hardware/card/wifimodem-card.pdf`; order once the schematic is agreed
-- [ ] U.FL to RP-SMA bulkhead pigtail and a 2.4 GHz RP-SMA antenna (buy as a matching pair) — deferred
+- [ ] RP-SMA jack for the card, right angle, through-hole, the plain kind and not the bulkhead kind: Amphenol RF
+      132136RP, or TE/Linx CONREVSMA002 (not its -SMD version); both drawings fit the board (checked 2026-12-23).
+      The user has the antenna (2026-12-23): check that it is RP-SMA, with a hole and not a pin in the middle of
+      its connector
+- [ ] U.FL socket for the card (Hirose U.FL-R-SMT-1) and a U.FL to U.FL cable of 5 to 10 cm
+- [ ] RGB lamp, 5 mm, four leads, common cathode, diffused (Kingbright WP154A4SUREQBFZGC or the like), and
+      two 220 ohm resistors
+- [ ] ESP-Prog, or a 3.3 V USB serial adapter, for the flashing header J3
 - [x] SSD1306 I2C OLED module, 128x64 — on hand: 0.96" board, 4 pins (GND, VCC, SCL, SDA)
 - [ ] 4-wire cable of about 10 cm from J2 to the display, and its connector (type not decided)
 - [ ] 100 ohm resistors and 4.7K pull-ups for the display lines
-- [ ] Plate material for the phone-jack opening (3D print or sheet metal)
+- [ ] Piece for the lamp's half of the phone-jack opening, clear of the sliding door (3D print)
 - [x] 1.8432 MHz oscillator (only if pin 21 has no clock): ECS-100AX-018, 5V DIP-14 can — ordered from Mouser 2026-11-11
 - [x] Address decoder (only if SLOT CS- is not pre-decoded): CD74HCT688EE4, DIP-20 — ordered from Mouser 2026-11-11
 - [x] Inverter (only if SLOT RST is active low): SN74HCT04N — ordered from Mouser 2026-11-11

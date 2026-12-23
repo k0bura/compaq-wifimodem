@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "wifimodem-card")(type "KiCad")(uri "${KIPRJMOD}/wifimodem-card.pretty")(options "")(descr "Footprints for the WiFi modem card"))
+)

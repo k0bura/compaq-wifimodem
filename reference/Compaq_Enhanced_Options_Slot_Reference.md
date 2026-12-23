@@ -211,7 +211,8 @@ Observations relevant to a replacement card:
 - Bulk capacitance on the 5V rail is three 68 uF tantalums.
 - Two 50-pin connector positions carry the slot signals: J1 (receptacle
   on the short edge opposite the phone jacks) and J4 (two rows of 25
-  through-holes along a long edge, right-angle receptacle).
+  through-holes along a long edge, right-angle receptacle). Both
+  receptacles' bodies are on the top side.
 - In the Portable 486c the modem stands upright on its long edge and
   mates through J4, with the phone jacks facing the rear. See
   https://bitsavers.org/pdf/compaq/Compaq_Portable_486/pictures/486c_PCBs_1.JPG
@@ -226,6 +227,50 @@ Observations relevant to a replacement card:
   50 at the other, and pin 2 and pin 50 at opposite ends of J1. Numbering
   is therefore odd/even across the rows, not one row 1-25 and the other
   26-50.
+
+### Board dimensions (from photos, 2026-12-21)
+
+Measured from eleven photos of the modem beside a ruler (taken
+2026-12-19, not in the repository), and looked at again in
+`photos/modem-top-j4-removed.jpg`. Good to about 0.5 mm unless a row
+says otherwise. The user checked a full-size print of the new card's
+outline, slot pins and mounting points against the modem and found it
+good (2026-12-22). The phone jack block was not on that print.
+
+The photos were taken with the phone's wide lens from about 10 cm
+(their data says a 15 mm lens cropped to 23 mm), and the picture is not
+centred on the lens. What lies on the board's surface measures well in
+the top views all the same. What stands above it does not: the 12 mm
+tall jack block leans outward by several millimetres in a top view, and
+the first figure for its overhang, 7 mm, came from that. The jack row
+below is from the two views taken from the rear, where the board's rear
+edge shows on both sides of the jacks at the jacks' own distance
+(measured 2026-12-22), corrected by the user's calipers (2026-12-23).
+Even those views were 1 mm out at one end of the jacks, probably
+because the jack stands against a relay of the same black there.
+
+The modem is described as seen from its top side (PLCC socket, phone
+jacks) with the J4 edge, the mating edge, at the bottom. The J1 end is
+then at the left and the phone jacks are at the right.
+
+| What | Value |
+|------|-------|
+| Board | 88.0 mm along J4, 64.6 mm from the mating edge to the far edge |
+| J4, column of pins 1 and 2 | 9.4 to 9.7 mm from the J1-end edge; the card uses 9.525 mm (0.375 in). Pins 49 and 50 are 30.48 mm farther toward the jacks |
+| J4, rows | Even row 2.55 mm from the mating edge (calipers, measured for the breakout), odd row 3.82 mm |
+| J4 receptacle body | On the top side. About 5 mm deep from the mating edge, about 1.4 mm past pin 1 and 1 mm past pin 50 |
+| Mounting point, far edge, J1 end | 4.1 mm from the J1-end edge, 3.9 mm from the far edge. Carries a standoff for the shield |
+| Mounting point, far edge, jack end | 4.1 mm from the jack-end edge, 3.9 mm from the far edge. Carries a standoff for the shield |
+| Mounting point, mating edge, jack end | 3.4 mm from the jack-end edge, 3.7 mm from the mating edge |
+| Screws | Torx T-8. Thread not known |
+| Shield | Over the bottom side, about 5 mm from the board |
+| Phone jack block | Top side at the jack end, 12 to 13 mm high. Its front, with the two openings, is 25 mm wide (the user's calipers, 2026-12-23): 21.4 to 46.4 mm from the far edge (18.2 to 43.2 mm from the mating edge), the wall between the two jacks at 33.9 mm from the far edge. The 46.4 mm end is from the two rear views, and the user found it right on a full-size print (2026-12-23); the same views had the other end at 20.4 mm, 1 mm too far out. The front's face is about level with the jack-end edge: 0 to 1.3 mm past it (rear views, not yet checked against the modem). Behind the front the body is about 1 mm wider on each side and begins about 3 mm in from the edge |
+| Machine's back | The outside of the back plastic is about 5 mm beyond the jacks' faces (the user's figure, 2026-12-22). Its opening for the two jacks is 14 mm high and 25 mm wide (the user's measurement, 2026-12-23); where it is in height against the card is not measured. A sliding door there covers it |
+| Bites in the edges | Three pairs of round bites about 1.4 mm deep: far edge about 8 to 17 mm and 60 to 71 mm from the J1 end, mating edge about 42 to 53 mm. They look like the break-off points of the maker's panel; that they do nothing in the machine is a guess |
+
+In the machine (486c manual, pages 3-11 to 3-13) the mating edge points
+down, the jacks point to the rear, the top side faces the outer wall,
+and the bottom side with its shield faces the card cage.
 
 ### Continuity tracing (2026-11-11)
 
