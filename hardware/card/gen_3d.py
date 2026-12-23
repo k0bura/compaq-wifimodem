@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Pictures of the card with its parts on it, from KiCad's 3D viewer.
 
-    /usr/bin/python3 gen_3d.py [--fetch] [--models DIR] [--only NAME]
+    /usr/bin/python3 gen_3d.py [--open] [--fetch] [--models DIR] [--only NAME]
 
 Run it after gen_board.py. It reads wifimodem-card.kicad_pcb, changes
 nothing in it, and writes
@@ -10,12 +10,17 @@ nothing in it, and writes
     wifimodem-card-3d-rear.png      seen from the rear end: antenna jack and lamp
     wifimodem-card-3d-top.png       straight from above
 
+With --open it writes no pictures. It puts a copy of the board with every
+model on it into 3dview/ (which git ignores) and starts KiCad's board
+editor on that copy: View > 3D Viewer, or Alt+3, then shows the card to
+turn about. The copy is for looking at, not for making the board from.
+
 Most parts are KiCad's own models (STEP files), which the footprints name,
-and the module is Espressif's. They are looked for in the folder --models
-gives, the folder KICAD10_3DMODEL_DIR names, /usr/share/kicad/3dmodels,
-and 3dmodels/ beside this file. --fetch gets the ones that are missing,
-about 30 MB, from KiCad's library on GitLab and Espressif's on GitHub
-into 3dmodels/ (which git ignores).
+and the module is Espressif's. They are in 3dmodels/ beside this file (see
+the README there for where each is from). They are looked for in the
+folder --models gives, the folder KICAD10_3DMODEL_DIR names,
+/usr/share/kicad/3dmodels and 3dmodels/. --fetch gets any that are missing
+from KiCad's library on GitLab and Espressif's on GitHub into 3dmodels/.
 
 This is a mock-up, good for seeing where the parts are and how high they
 stand, not for checking fits:
@@ -52,6 +57,7 @@ from gen_board import JACK_AXIS, JACK_END, JACK_LEGS, JACK_TALL, LAMP_BACK, LAMP
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOARD = os.path.join(HERE, "wifimodem-card.kicad_pcb")
 LOCAL = os.path.join(HERE, "3dmodels")
+VIEW = os.path.join(HERE, "3dview")     # --open: the board's copy with its models, and the shapes drawn here
 VAR = "KICAD10_3DMODEL_DIR"
 SOURCE = "https://gitlab.com/kicad/libraries/kicad-packages3D/-/raw/10.0.0/"      # KiCad's library
 # The module is Espressif's own model, from its KiCad library. It is in mm with its corner at the
@@ -358,9 +364,13 @@ def main():
     args = sys.argv[1:]
     given = args[args.index("--models") + 1] if "--models" in args else None
     only = args[args.index("--only") + 1] if "--only" in args else None
+    opening = "--open" in args
     board = pcbnew.LoadBoard(BOARD)
     where = locate(needed(board), given, "--fetch" in args)
-    work = tempfile.mkdtemp(prefix="card3d-")
+    if opening:
+        shutil.rmtree(VIEW, ignore_errors=True)
+        os.makedirs(VIEW)
+    work = VIEW if opening else tempfile.mkdtemp(prefix="card3d-")
     try:
         fps = {fp.GetReference(): fp for fp in board.GetFootprints()}
         for fp in fps.values():             # KiCad's models, by their full paths
@@ -396,8 +406,14 @@ def main():
         model(fps["U4"], where[MODULE], MODULE_AT, MODULE_SCALE)
         for ref, name in CHIPS.items():
             model(fps[ref], where[name], (0, 0, CHIP_UP))
-        copy = os.path.join(work, "card.kicad_pcb")
+        copy = os.path.join(work, "wifimodem-card-3d.kicad_pcb")
         pcbnew.SaveBoard(copy, board)
+        if opening:
+            subprocess.Popen(("pcbnew", copy), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+            print("started KiCad's board editor on 3dview/%s: View > 3D Viewer (Alt+3) shows the card"
+                  % os.path.basename(copy))
+            return
         for name, (w, h), how in VIEWS:
             if only and only not in name:
                 continue
@@ -408,7 +424,8 @@ def main():
                 sys.exit("kicad-cli pcb render failed for %s:\n%s%s" % (name, r.stdout[-2000:], r.stderr[-2000:]))
             print("wrote", name)
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        if not opening:
+            shutil.rmtree(work, ignore_errors=True)
 
 
 if __name__ == "__main__":
