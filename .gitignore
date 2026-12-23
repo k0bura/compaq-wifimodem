@@ -63,3 +63,6 @@ dkms.conf
 *-backups/
 fp-info-cache
 *.lck
+
+# KiCad part models that hardware/card/gen_3d.py --fetch downloads
+hardware/card/3dmodels/

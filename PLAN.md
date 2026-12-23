@@ -1230,6 +1230,12 @@ made by `gen_board.py` from the schematic's netlist. Pictures:
   width. The antenna track is drawn by rule, not by the router: from
   J4's pin on the solder side, because the jack's metal body lies on
   the component side there, through one larger via to J5's pad.
+- **The 16550's socket:** KiCad's footprint for a through-hole PLCC-44
+  socket, with its 44 holes widened from 0.8 to 1.0 mm (2026-12-23):
+  the drawing of the socket to buy, Amphenol FCI's 54020-44030LF, asks
+  for 1.00 +0.10 -0.00 mm. The pads are KiCad's 1.42 mm, which leaves a
+  ring of 0.21 mm round each hole. Nothing else on the board changed
+  with it: tracks, pads and places were compared with the board before.
 - **Checks (2026-12-22):** KiCad's rule check finds nothing, no pad is
   left unconnected, and the board's nets match the schematic's. The
   schematic in turn matches the breadboard wiring (`check_netlist.py`).
@@ -1246,8 +1252,8 @@ Not known, and to settle before ordering:
   display"). How far the telephone jacks' faces are past the rear edge
   is from photos.
 - The room over the top side. The tallest parts are the two
-  electrolytics (C6 about 13 mm, C7 about 11 mm), the PLCC socket and
-  J2 with its plug. The modem's own PLCC socket is at the same place;
+  electrolytics (C6 about 13 mm, C7 about 11 mm), the PLCC socket
+  (8.15 mm, its drawing) and J2 with its plug. The modem's own PLCC socket is at the same place;
   its jack block, about 12 to 13 mm high, was the tallest thing on it
   (the antenna jack is 9.9 mm high).
   Lay C6 and C7 on their sides if the wall is closer than that.
@@ -1821,6 +1827,13 @@ handles ISA cycles with wait states (as PicoGUS and PicoMEM do).
 - [ ] The other parts the card schematic adds (regulator, PLCC-44
       through-hole socket, resistor network, buttons, headers): see
       `hardware/card/wifimodem-card.pdf`; order once the schematic is agreed
+- [ ] PLCC-44 through-hole socket for the 16550: Amphenol FCI 54020-44030LF, at DigiKey (the user's choice,
+      2026-12-23; still made). Its drawing (54020 rev K) and its maker's 3D model were read that day: all 44 tails
+      are on the footprint's holes, with the marked corner where the footprint's is. Body 23.18 mm square, 8.15 mm
+      high over the card; tails 0.45 x 0.25 mm and 3.2 mm long; holes of 1.00 +0.10 -0.00 mm, which the board has
+      since then. Another that fits the same holes: Mill-Max 940-44-044-24-000000, at DigiKey and Mouser, 8.26 mm
+      high (catalog page 144: same pattern and pin numbers, holes of 0.89 mm or more; Mill-Max's page carries a
+      discontinuation notice)
 - [ ] RP-SMA jack for the card, right angle, through-hole, the plain kind and not the bulkhead kind: Amphenol RF
       132136RP, or TE/Linx CONREVSMA002 (not its -SMD version); both drawings fit the board (checked 2026-12-23).
       The user has the antenna (2026-12-23): check that it is RP-SMA, with a hole and not a pin in the middle of

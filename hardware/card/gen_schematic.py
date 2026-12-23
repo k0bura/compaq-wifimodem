@@ -549,16 +549,17 @@ def row(r):
 
 
 # ---------------------------------------------------------- footprints
-# Reference -> footprint in wifimodem-card.pretty. All but four are copies
+# Reference -> footprint in wifimodem-card.pretty. All but five are copies
 # from KiCad's own library; EOS_Receptacle_2x25_P1.27mm,
-# ESP32-WROOM-32UE_SolderHole, LED_D5.0mm-4_RGB_BentLeads and
-# SMA_Amphenol_901-143_Horizontal_NoEdge are written by gen_board.py.
+# ESP32-WROOM-32UE_SolderHole, LED_D5.0mm-4_RGB_BentLeads,
+# SMA_Amphenol_901-143_Horizontal_NoEdge and PLCC-44_THT-Socket_Hole1.0mm
+# are written by gen_board.py.
 _R = "R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
 _R7 = "R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal"
 _C = "C_Disc_D5.0mm_W2.5mm_P5.00mm"
 FOOTPRINTS = {
     "J1": "EOS_Receptacle_2x25_P1.27mm",
-    "U1": "PLCC-44_THT-Socket",
+    "U1": "PLCC-44_THT-Socket_Hole1.0mm",   # KiCad's, with the 1.0 mm holes Amphenol FCI's 54020-44030LF asks for
     "U2": "DIP-14_W7.62mm_Socket",
     "U3": "DIP-20_W7.62mm_Socket",
     "U4": "ESP32-WROOM-32UE_SolderHole",

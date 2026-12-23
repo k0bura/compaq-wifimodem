@@ -305,7 +305,7 @@ PLACE = {
 KICAD_TAG = "10.0.0"
 KICAD_URL = "https://gitlab.com/kicad/libraries/kicad-footprints/-/raw/%s/%s.pretty/%s.kicad_mod"
 STOCK = {
-    "PLCC-44_THT-Socket": "Package_LCC",
+    "PLCC-44_THT-Socket": "Package_LCC",        # the source of PLCC-44_THT-Socket_Hole1.0mm
     "DIP-14_W7.62mm_Socket": "Package_DIP",
     "DIP-20_W7.62mm_Socket": "Package_DIP",
     "ESP32-WROOM-32UE": "RF_Module",            # the source of ESP32-WROOM-32UE_SolderHole
@@ -329,6 +329,9 @@ HOLE_FP = "MountingHole_3.2mm_Pad_5.6mm"
 LAMP_FP = "LED_D5.0mm-4_RGB_BentLeads"
 JACK_STOCK = "SMA_Amphenol_901-143_Horizontal"
 JACK_FP = JACK_STOCK + "_NoEdge"
+SOCKET_STOCK = "PLCC-44_THT-Socket"
+SOCKET_FP = SOCKET_STOCK + "_Hole1.0mm"
+SOCKET_HOLE = 1.0           # Amphenol FCI's drawing 54020 rev K, for the 54020-44030LF: 1.00 +0.10 -0.00
 EPAD = (-1.5, -1.07)        # centre of the module's ground pad, in the footprint
 EPAD_HOLE, EPAD_RING = 1.6, 2.6
 
@@ -488,6 +491,15 @@ def jack_footprint(stock):
     return body.replace('(footprint "%s"' % JACK_STOCK, '(footprint "%s"' % JACK_FP, 1)
 
 
+def socket_footprint(stock):
+    """KiCad's footprint for the PLCC socket with the holes the socket's maker asks for: KiCad's are
+    0.8 mm. The pads stay as they are, 1.42 mm, which leaves a ring of 0.21 mm round each hole."""
+    assert stock.count("(drill 0.8)") == stock.count('(pad "') == 44
+    body = stock.replace("(drill 0.8)", "(drill %s)" % n2(SOCKET_HOLE))
+    assert body.count('(footprint "%s"' % SOCKET_STOCK) == 1
+    return body.replace('(footprint "%s"' % SOCKET_STOCK, '(footprint "%s"' % SOCKET_FP, 1)
+
+
 def ensure_library():
     os.makedirs(LIBDIR, exist_ok=True)
     for name, lib in sorted(STOCK.items()):
@@ -502,8 +514,10 @@ def ensure_library():
                 f.write(data)
     stock = open(os.path.join(LIBDIR, "ESP32-WROOM-32UE.kicad_mod")).read()
     jack = open(os.path.join(LIBDIR, JACK_STOCK + ".kicad_mod")).read()
+    socket = open(os.path.join(LIBDIR, SOCKET_STOCK + ".kicad_mod")).read()
     for name, text in ((SLOT_FP, slot_footprint()), (HOLE_FP, hole_footprint()), (LAMP_FP, lamp_footprint()),
-                       (MODULE_FP, module_footprint(stock)), (JACK_FP, jack_footprint(jack))):
+                       (MODULE_FP, module_footprint(stock)), (JACK_FP, jack_footprint(jack)),
+                       (SOCKET_FP, socket_footprint(socket))):
         path = os.path.join(LIBDIR, name + ".kicad_mod")
         if not os.path.exists(path) or open(path).read() != text:
             with open(path, "w") as f:

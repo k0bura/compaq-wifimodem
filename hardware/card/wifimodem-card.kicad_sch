@@ -9221,41 +9221,41 @@
 		(pin "7"
 			(uuid "834ff365-04a0-563b-b921-8afaed4de57f")
 		)
-		(pin "12"
-			(uuid "8f8d35c7-f492-4fed-a4e9-d78ba3077ffd")
-		)
 		(pin "2"
-			(uuid "ff6c9df8-7831-4404-8e55-77f8742e87b5")
+			(uuid "c632603c-432c-4535-bb64-e8e5d133be06")
 		)
 		(pin "1"
-			(uuid "40758b31-8818-4cd7-8e88-5952b2da9e12")
-		)
-		(pin "4"
-			(uuid "0c26cee6-2e2a-4b48-8fd1-41536056d9ac")
-		)
-		(pin "10"
-			(uuid "a5740db7-b90e-43b4-916e-9679790c3f88")
-		)
-		(pin "11"
-			(uuid "870b1c5d-b533-48fb-97c7-e1e1bac9a93d")
+			(uuid "3e9d8e4f-9358-43d8-8417-bc54c7680f16")
 		)
 		(pin "9"
-			(uuid "3e1b45d7-eb89-4002-aae4-18aac9c37c52")
+			(uuid "8fecf554-56ac-4358-a666-b0687ee3dcde")
 		)
-		(pin "6"
-			(uuid "ace85cde-a171-44e6-82d1-f2edb6b912ea")
-		)
-		(pin "8"
-			(uuid "3f4c8ba9-88f9-4307-b6f3-7a304088e6fd")
-		)
-		(pin "5"
-			(uuid "5379ed17-4ca5-443a-97cb-0134b6f1f111")
+		(pin "4"
+			(uuid "c02fe3e0-2c68-41bc-8afe-fb257a637cc9")
 		)
 		(pin "3"
-			(uuid "aabec6bc-c1fd-4182-981d-a4258074e1cf")
+			(uuid "996446a8-7795-4dfd-b196-634ba09a8375")
+		)
+		(pin "11"
+			(uuid "a76dc282-739f-460e-8373-06dd6f725d85")
+		)
+		(pin "10"
+			(uuid "4fe19b91-4103-475e-80d9-2e2a8bc7cff2")
 		)
 		(pin "13"
-			(uuid "5133db8f-7469-43e4-96eb-d87d4b1789c2")
+			(uuid "3da67da3-3d92-4963-bae6-4733c3cbac2d")
+		)
+		(pin "8"
+			(uuid "724a47e8-a3d2-42da-9816-64e4f17811f1")
+		)
+		(pin "5"
+			(uuid "fb74b10c-74a5-4cf6-bd05-01163c36c56d")
+		)
+		(pin "6"
+			(uuid "e21c16f6-3e72-4aa5-a3e8-ea22f22d87d4")
+		)
+		(pin "12"
+			(uuid "1f43a6e6-787b-4b14-a7bb-c2af17f60354")
 		)
 		(instances
 			(project "wifimodem-card"
@@ -10146,7 +10146,7 @@
 				(justify left bottom)
 			)
 		)
-		(property "Footprint" "wifimodem-card:PLCC-44_THT-Socket"
+		(property "Footprint" "wifimodem-card:PLCC-44_THT-Socket_Hole1.0mm"
 			(at 69.85 38.1 0)
 			(hide yes)
 			(show_name no)
@@ -10628,38 +10628,38 @@
 		(pin "10"
 			(uuid "cf406032-fbfa-576a-bddd-c2168601a564")
 		)
-		(pin "12"
-			(uuid "6de297ed-950d-4601-8548-c35a1765529d")
-		)
-		(pin "13"
-			(uuid "1f9f1dce-001e-4207-a463-ca79a7018010")
-		)
-		(pin "1"
-			(uuid "0732f554-db68-4b14-834b-1c7b43c8da39")
-		)
-		(pin "2"
-			(uuid "4ad597f1-7be8-411e-8df1-bdb55fd9b54e")
-		)
-		(pin "3"
-			(uuid "6e317b35-52e3-405c-a19a-395eba44062a")
-		)
-		(pin "4"
-			(uuid "d402cb51-1bcc-478d-9c31-92b8f7f75d86")
-		)
 		(pin "5"
-			(uuid "aae78ab6-ff6d-4899-9091-10501a78593b")
+			(uuid "2432d5d3-5ac5-4582-bf5e-b3c9aad7c94f")
 		)
 		(pin "6"
-			(uuid "0a549df8-76af-4506-8bd6-4245502af6cf")
+			(uuid "cf019be6-11ea-481c-a2e3-c1dc02500d16")
+		)
+		(pin "1"
+			(uuid "09f95bf5-ce9c-4ca0-bc19-4771cbf3a1d0")
+		)
+		(pin "2"
+			(uuid "c5b983c8-1dfb-4245-9dd7-887b94568199")
+		)
+		(pin "3"
+			(uuid "7bd8be02-ec28-4cf0-a2a6-eda2f114657d")
+		)
+		(pin "4"
+			(uuid "12904df8-6c62-4824-9576-cbb9e6c70b46")
+		)
+		(pin "12"
+			(uuid "a90caf2e-df14-4fc0-b6fb-65bc75b9ece7")
+		)
+		(pin "13"
+			(uuid "437007a2-e78b-42af-8f2d-31bf7004ad43")
 		)
 		(pin "11"
-			(uuid "4482e6d0-301f-440c-bcb1-7e1b614c7aea")
+			(uuid "92c406fc-0cf2-4373-9444-9751b634b4ff")
 		)
 		(pin "7"
-			(uuid "ec126db2-c650-4bff-86f4-c5ad1a46fad4")
+			(uuid "f5cbe076-1535-44c7-b267-3ae3f0493ff5")
 		)
 		(pin "14"
-			(uuid "7c855f2d-e717-4ba9-a0ff-16a9566abb5d")
+			(uuid "365db3da-4483-4ec1-8ba6-85ad8a9af390")
 		)
 		(instances
 			(project "wifimodem-card"
@@ -11659,37 +11659,37 @@
 			(uuid "29b7f481-13eb-5e55-9716-3a53bcb7d8ea")
 		)
 		(pin "7"
-			(uuid "7ab2237c-f8a3-466e-a96b-56eaf84ebe8a")
+			(uuid "f4ba0411-6995-4ef2-b975-59a81924da32")
 		)
 		(pin "14"
-			(uuid "e4ad28bc-1fac-42ef-87a6-2d26a766b4a0")
-		)
-		(pin "8"
-			(uuid "def9cf65-799b-49d5-8446-cce6b59da79e")
-		)
-		(pin "9"
-			(uuid "d2250bd2-f5a5-4b7f-ad40-e07c4c8886ee")
-		)
-		(pin "10"
-			(uuid "939146a7-e306-4070-a59f-5a4168f14451")
-		)
-		(pin "5"
-			(uuid "238da507-b58d-4116-83e2-71b526d3a23d")
-		)
-		(pin "6"
-			(uuid "4f714c22-083a-4e70-9afd-48b9a0b327bf")
-		)
-		(pin "1"
-			(uuid "459499bf-3d9d-4ee6-94a7-073cc2892ae6")
+			(uuid "4a18d1f9-3dd6-4b9d-a80f-515c61ee9bb0")
 		)
 		(pin "2"
-			(uuid "768b7871-8005-49ac-877e-b87ae8bb908a")
+			(uuid "ed5f50f3-dca2-4cc9-b73b-2dc834e51f22")
 		)
 		(pin "3"
-			(uuid "49c13444-6af0-4ccb-96ac-6d96a9fcb146")
+			(uuid "dd1505d7-074e-4d5c-b496-c4cefdc396b7")
 		)
 		(pin "4"
-			(uuid "af6ebdff-c1f3-4018-9e52-52a43f61e69d")
+			(uuid "e8afeed7-884e-4329-ae3e-1ef53fc9116f")
+		)
+		(pin "8"
+			(uuid "7ce5a2f9-8168-4aff-ab5b-4bd56889341b")
+		)
+		(pin "9"
+			(uuid "71955154-f34f-4af2-a413-65bdf319c692")
+		)
+		(pin "10"
+			(uuid "0b7b22e1-4c10-4981-ad8f-42bfc8d2a882")
+		)
+		(pin "5"
+			(uuid "a2cb0596-9f67-4c8b-9865-0840abe1a931")
+		)
+		(pin "6"
+			(uuid "2a8fc2ac-ec00-44e7-8f19-52e11ed91f87")
+		)
+		(pin "1"
+			(uuid "5ad78dd1-c63c-480f-974b-9713822d6d16")
 		)
 		(instances
 			(project "wifimodem-card"
@@ -12320,38 +12320,38 @@
 		(pin "1"
 			(uuid "63a9e61a-5fa9-5ccc-93b6-961951fd7e4c")
 		)
-		(pin "8"
-			(uuid "71836b3a-5367-4685-9c0a-cc2d2d7478c7")
-		)
-		(pin "9"
-			(uuid "bdd2e270-9b1f-4e94-b005-3e9d8e4a5766")
-		)
-		(pin "10"
-			(uuid "02f4e80e-a344-438c-ba6f-2f03d2ed1005")
-		)
-		(pin "4"
-			(uuid "30e048e0-0c12-4167-a348-33c03f68f545")
-		)
-		(pin "5"
-			(uuid "cdad98e9-ef3b-4d05-909f-e8f2333d3ada")
-		)
-		(pin "6"
-			(uuid "65f390ff-1b2a-4d49-b10f-a258c493406f")
-		)
-		(pin "7"
-			(uuid "beffe159-b21a-41c5-ba71-e81d82606b69")
-		)
-		(pin "14"
-			(uuid "f8cc6851-c8a4-4dc1-830a-b75a26a64aca")
-		)
 		(pin "11"
-			(uuid "c1285e0a-c2ab-459a-bed7-cd17aedf1937")
+			(uuid "67eeeac5-04fa-40a7-84ec-29e625451b01")
 		)
 		(pin "12"
-			(uuid "65b992a9-06fb-4fb7-84bf-675ca86f389a")
+			(uuid "3ae00ede-cb18-49ae-8f01-3fc1745b31fb")
 		)
 		(pin "13"
-			(uuid "98f0b9cd-93da-4b93-9ff1-5387f030c81c")
+			(uuid "9ad366fd-5a7a-4468-8421-8926701c5f84")
+		)
+		(pin "8"
+			(uuid "4d2b96e4-d223-4414-87b3-fc7b28a4e17e")
+		)
+		(pin "9"
+			(uuid "a6e2fb59-ad8d-4375-9fa4-14d8f897c0ea")
+		)
+		(pin "10"
+			(uuid "ebb415c7-30fc-4d53-8295-763b1157a6c4")
+		)
+		(pin "7"
+			(uuid "37df23d0-ac98-4785-b834-deb948e8c258")
+		)
+		(pin "14"
+			(uuid "05eb023c-002c-4eb5-9915-3f906cef3c95")
+		)
+		(pin "4"
+			(uuid "ff430a8e-0ae8-4868-98b1-8d60cf94bf68")
+		)
+		(pin "5"
+			(uuid "4d6b1ec1-dbaf-4ad5-922c-2795b9bf308b")
+		)
+		(pin "6"
+			(uuid "0579931e-17ae-4c4f-8250-e33523975a38")
 		)
 		(instances
 			(project "wifimodem-card"
@@ -14330,38 +14330,38 @@
 		(pin "4"
 			(uuid "4810fccd-a714-57ff-983a-1b37c59f44aa")
 		)
-		(pin "13"
-			(uuid "4df54384-7971-4a79-be60-a26be4be3a39")
-		)
-		(pin "7"
-			(uuid "b4378805-83db-45bb-b754-d054496e2536")
-		)
-		(pin "1"
-			(uuid "14b839d7-3250-4959-a2b2-801cafa81ba0")
-		)
-		(pin "14"
-			(uuid "7d8415c4-45c3-4942-8da5-ec3b9b93052f")
+		(pin "8"
+			(uuid "2aed8527-1171-44c1-860e-160e33142f19")
 		)
 		(pin "11"
-			(uuid "dee2410d-8c92-4d86-a5f9-3a85b1cf7de9")
+			(uuid "97f76e08-01f7-40b2-b4b4-57155fa95520")
 		)
 		(pin "12"
-			(uuid "72fcaec2-750e-4537-bee1-02d1c074a9a5")
+			(uuid "5ec4688d-9d83-407e-9dec-5a9fb6a0b337")
+		)
+		(pin "14"
+			(uuid "00ad12b9-eb79-4a9f-ac8d-74730e9f6c20")
 		)
 		(pin "2"
-			(uuid "c4dcb3fb-c273-41fd-88f7-9f4ec7826e93")
+			(uuid "6adebeca-c568-4b42-95a9-0047ba372903")
 		)
 		(pin "3"
-			(uuid "75fbd38a-b5d6-456d-a053-0d1dbcfa15a5")
+			(uuid "6b41d8fc-0967-436f-8d98-e48c71f468b9")
 		)
-		(pin "8"
-			(uuid "af7b2676-bcae-4908-8acb-5613c0424abe")
+		(pin "13"
+			(uuid "a6e7d8d5-58ee-45a9-b192-2d2c4c73f5f5")
+		)
+		(pin "7"
+			(uuid "537c59d4-0506-46f9-bacf-e2a71af19d3c")
 		)
 		(pin "9"
-			(uuid "c3bf77c8-96aa-40d5-8972-2117e7e774af")
+			(uuid "7c876d61-832b-4496-9dc0-e05fc9da7825")
 		)
 		(pin "10"
-			(uuid "0281cb98-0d26-4b63-b33c-7ad2d8a79584")
+			(uuid "c5d2d618-a608-45b8-8a7c-c097c2b4c124")
+		)
+		(pin "1"
+			(uuid "5101c33c-9f21-4f1d-9b38-4a6de1c06a6c")
 		)
 		(instances
 			(project "wifimodem-card"
