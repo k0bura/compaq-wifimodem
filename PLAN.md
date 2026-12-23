@@ -1207,7 +1207,21 @@ made by `gen_board.py` from the schematic's netlist. Pictures:
   the flashing header and the bench power jumper at the lower right.
 - **Mounting points:** 3.2 mm plated holes in 5.6 mm ground pads. The
   thread of the modem's screws and standoffs is not known; 3.2 mm clears
-  M2.5, 4-40 and M3.
+  M2.5, 4-40 and M3. This is not what the modem has (the user,
+  2026-12-23): on the modem each of the three points carries a round
+  standoff with an inside thread, set through the board from the solder
+  side and soldered into a square tinned pad, and the shield is screwed
+  to the two on the far edge. From the top-view photos the pads are
+  about 6.6 mm square and the standoff's end in the board about 4.4 mm
+  across, so the modem's standoffs do not go into a 3.2 mm hole. The
+  user chose loose hardware over soldered standoffs, to keep the card
+  simple (2026-12-23), so the card stays as drawn: at each of the two
+  far-edge points a metal threaded standoff of the modem standoff's
+  height between the card and the shield, held by a screw from the
+  component side, with the shield screwed to its other end. The pads
+  are bare ground copper on both sides, so a metal standoff grounds the
+  shield as the modem's do. Heads, nuts and washers should be no more
+  than about 6 mm across: R11's pad is 4 mm from H3's centre.
 - **Tracks:** two layers, found by the router in `gen_board.py`: 0.24 mm
   tracks (0.5 mm for 5V, 3.3V and ground), 0.2 mm clearance, 0.6 mm vias
   with 0.3 mm holes, ground poured on both sides. The even slot pins
@@ -1248,6 +1262,15 @@ Not known, and to settle before ordering:
 - Whether the shield's standoffs want ground. The two pads on the far
   edge join the shield to the card's ground, as the mounting pads of the
   modem appear to.
+- The loose standoffs for the shield (see "Mounting points" above).
+  Needed with calipers: the modem standoff's height from the board to
+  the shield, because the shield's tab has to meet the screw post on
+  the I/O board; and the thread of the shield's screws, if they are to
+  be used again (M2.5 hardware otherwise, which should pass the
+  shield's holes, going by the photos). What goes into the modem's
+  third standoff, by the mating edge, is not known; it is empty in the
+  photos, and the card's third hole stays empty unless something in
+  the machine screws into it.
 - The modem's edges have three pairs of shallow bites, about 1.4 mm
   deep: far edge about 8 to 17 mm and 60 to 71 mm from the J1 end,
   mating edge about 42 to 53 mm. They look like the break-off points of
@@ -1802,6 +1825,7 @@ handles ISA cycles with wait states (as PicoGUS and PicoMEM do).
       132136RP, or TE/Linx CONREVSMA002 (not its -SMD version); both drawings fit the board (checked 2026-12-23).
       The user has the antenna (2026-12-23): check that it is RP-SMA, with a hole and not a pin in the middle of
       its connector
+- [ ] Two metal threaded standoffs for the shield, as high as the modem's (about 5 mm, to measure), with screws
 - [ ] U.FL socket for the card (Hirose U.FL-R-SMT-1) and a U.FL to U.FL cable of 5 to 10 cm
 - [ ] RGB lamp, 5 mm, four leads, common cathode, diffused (Kingbright WP154A4SUREQBFZGC or the like), and
       two 220 ohm resistors

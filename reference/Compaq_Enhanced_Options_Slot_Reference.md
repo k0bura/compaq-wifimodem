@@ -261,7 +261,8 @@ then at the left and the phone jacks are at the right.
 | J4 receptacle body | On the top side. About 5 mm deep from the mating edge, about 1.4 mm past pin 1 and 1 mm past pin 50 |
 | Mounting point, far edge, J1 end | 4.1 mm from the J1-end edge, 3.9 mm from the far edge. Carries a standoff for the shield |
 | Mounting point, far edge, jack end | 4.1 mm from the jack-end edge, 3.9 mm from the far edge. Carries a standoff for the shield |
-| Mounting point, mating edge, jack end | 3.4 mm from the jack-end edge, 3.7 mm from the mating edge |
+| Mounting point, mating edge, jack end | 3.4 mm from the jack-end edge, 3.7 mm from the mating edge. Carries a standoff too; empty in the photos, its use not known |
+| Standoffs | Round, with an inside thread, set through the board from the bottom side and soldered into a square tinned pad on both sides. From a top view: pad about 6.6 mm square, the standoff's end in the board about 4.4 mm across, the thread's bore about 2.5 to 2.9 mm (4-40 or M3 by that, not confirmed). Not measured with calipers |
 | Screws | Torx T-8. Thread not known |
 | Shield | Over the bottom side, about 5 mm from the board |
 | Phone jack block | Top side at the jack end, 12 to 13 mm high. Its front, with the two openings, is 25 mm wide (the user's calipers, 2026-12-23): 21.4 to 46.4 mm from the far edge (18.2 to 43.2 mm from the mating edge), the wall between the two jacks at 33.9 mm from the far edge. The 46.4 mm end is from the two rear views, and the user found it right on a full-size print (2026-12-23); the same views had the other end at 20.4 mm, 1 mm too far out. The front's face is about level with the jack-end edge: 0 to 1.3 mm past it (rear views, not yet checked against the modem). Behind the front the body is about 1 mm wider on each side and begins about 3 mm in from the edge |
